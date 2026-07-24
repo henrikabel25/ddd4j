@@ -101,6 +101,14 @@ public enum ErrorCode {
     EVENT_JSON_SERIALIZE_FAILED(1904, "error.event.json.serializeFailed"),
     EVENT_JSON_DESERIALIZE_FAILED(1905, "error.event.json.deserializeFailed"),
 
+    PERMISSION_ROW_ROLE_ID_NULL(1950, "error.permissionRow.roleId.null"),
+    PERMISSION_ROW_MENU_ID_NULL(1951, "error.permissionRow.menuId.null"),
+    PERMISSION_ROW_SCOPE_DUPLICATE(1952, "error.permissionRow.scope.duplicate"),
+    PERMISSION_ROW_SCOPE_NOT_ALLOWED(1953, "error.permissionRow.scope.notAllowed"),
+    PERMISSION_ROW_DUPLICATE(1954, "error.permissionRow.duplicate"),
+    PERMISSION_ROW_NOT_FOUND(1955, "error.permissionRow.notFound"),
+    PERMISSION_ROW_MENU_DUPLICATE(1956, "error.permissionRow.menu.duplicate"),
+
     ;
 
     private final int code;

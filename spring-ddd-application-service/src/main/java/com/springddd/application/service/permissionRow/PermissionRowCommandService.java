@@ -1,0 +1,175 @@
+package com.springddd.application.service.permissionRow;
+
+import com.springddd.application.service.permissionRow.dto.PermissionRowCommand;
+import com.springddd.application.service.permissionRow.dto.SaveRoleGrantsCommand;
+import com.springddd.domain.permissionRow.DeletePermissionRowDomainService;
+import com.springddd.domain.permissionRow.PermissionRowBasicInfo;
+import com.springddd.domain.permissionRow.PermissionRowDomain;
+import com.springddd.domain.permissionRow.PermissionRowDomainFactory;
+import com.springddd.domain.permissionRow.PermissionRowDomainRepository;
+import com.springddd.domain.permissionRow.PermissionRowId;
+import com.springddd.domain.permissionRow.RestorePermissionRowDomainService;
+import com.springddd.domain.permissionRow.WipePermissionRowDomainService;
+import com.springddd.domain.permissionRow.exception.PermissionRowMenuDuplicateException;
+import com.springddd.domain.permissionRow.exception.PermissionRowNotFoundException;
+import com.springddd.domain.permissionRow.exception.PermissionRowRoleIdNullException;
+import com.springddd.domain.permissionRow.exception.PermissionRowScopeNotAllowedException;
+import com.springddd.infrastructure.cache.util.ReactiveRedisCacheHelper;
+import com.springddd.infrastructure.persistence.entity.SysMenuEntity;
+import com.springddd.infrastructure.persistence.r2dbc.PermissionRowRepository;
+import com.springddd.infrastructure.persistence.r2dbc.SysMenuRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+@Service
+@RequiredArgsConstructor
+public class PermissionRowCommandService {
+
+    /**
+     * 菜单类型：1=目录，2=菜单，3=按钮。仅菜单（2）允许配置行级数据范围。
+     */
+    private static final int MENU_TYPE_MENU = 2;
+
+    private final PermissionRowDomainRepository permissionRowDomainRepository;
+
+    private final PermissionRowDomainFactory permissionRowDomainFactory;
+
+    private final DeletePermissionRowDomainService deletePermissionRowDomainService;
+
+    private final RestorePermissionRowDomainService restorePermissionRowDomainService;
+
+    private final WipePermissionRowDomainService wipePermissionRowDomainService;
+
+    private final PermissionRowRepository permissionRowRepository;
+
+    private final SysMenuRepository sysMenuRepository;
+
+    private final ReactiveRedisCacheHelper reactiveRedisCacheHelper;
+
+    public Mono<Long> create(PermissionRowCommand command) {
+        PermissionRowBasicInfo permissionRowBasicInfo = new PermissionRowBasicInfo(command.getRoleId(), command.getMenuId(), command.getDeptIds(), command.getDeptTreeIds(), command.getPostIds(), command.getUserIds());
+
+        PermissionRowDomain domain = permissionRowDomainFactory.newInstance(permissionRowBasicInfo);
+        domain.create();
+        return permissionRowDomainRepository.save(domain);
+    }
+
+    public Mono<Void> update(PermissionRowCommand command) {
+        PermissionRowBasicInfo permissionRowBasicInfo = new PermissionRowBasicInfo(command.getRoleId(), command.getMenuId(), command.getDeptIds(), command.getDeptTreeIds(), command.getPostIds(), command.getUserIds());
+
+        return permissionRowDomainRepository.load(new PermissionRowId(command.getId()))
+                .switchIfEmpty(Mono.error(new PermissionRowNotFoundException()))
+                .flatMap(domain -> {
+                    domain.update(permissionRowBasicInfo);
+                    return permissionRowDomainRepository.save(domain);
+                }).then();
+    }
+
+    /**
+     * 按角色全量保存授权集合：该角色授权行的全量替换
+     * （新增行插入、消失行物理删除、范围列变化的更新），写路径穿领域对象。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Mono<Void> saveByRole(SaveRoleGrantsCommand command) {
+        if (command.getRoleId() == null) {
+            return Mono.error(new PermissionRowRoleIdNullException());
+        }
+        List<SaveRoleGrantsCommand.GrantItem> grants = command.getGrants() == null ? List.of() : command.getGrants();
+
+        Set<Long> seen = new HashSet<>();
+        for (SaveRoleGrantsCommand.GrantItem grant : grants) {
+            if (!seen.add(grant.getMenuId())) {
+                return Mono.error(new PermissionRowMenuDuplicateException());
+            }
+        }
+
+        List<Long> menuIds = grants.stream().map(SaveRoleGrantsCommand.GrantItem::getMenuId).toList();
+
+        return sysMenuRepository.findByIdInAndDeleteStatus(menuIds, false)
+                .collectMap(SysMenuEntity::getId, SysMenuEntity::getMenuType)
+                .flatMap(typeMap -> {
+                    // 聚合不变量：目录(1)/按钮(3) 的授权行四个范围列必须为空
+                    Map<Long, PermissionRowBasicInfo> desired = new HashMap<>();
+                    for (SaveRoleGrantsCommand.GrantItem grant : grants) {
+                        PermissionRowBasicInfo basicInfo = new PermissionRowBasicInfo(
+                                command.getRoleId(), grant.getMenuId(),
+                                grant.getDeptIds(), grant.getDeptTreeIds(), grant.getPostIds(), grant.getUserIds());
+                        Integer menuType = typeMap.get(grant.getMenuId());
+                        if (menuType != null && menuType != MENU_TYPE_MENU && !basicInfo.isScopeEmpty()) {
+                            return Mono.error(new PermissionRowScopeNotAllowedException());
+                        }
+                        desired.put(grant.getMenuId(), basicInfo);
+                    }
+
+                    return permissionRowRepository.findByRoleIdAndDeleteStatus(command.getRoleId(), false)
+                            .flatMap(e -> permissionRowDomainRepository.load(new PermissionRowId(e.getId())))
+                            .collectList()
+                            .flatMap(existing -> {
+                                Map<Long, PermissionRowDomain> existingByMenu = new HashMap<>();
+                                for (PermissionRowDomain domain : existing) {
+                                    existingByMenu.put(domain.getPermissionRowBasicInfo().menuId(), domain);
+                                }
+
+                                List<Mono<?>> ops = new ArrayList<>();
+
+                                // 新增 / 更新
+                                for (Map.Entry<Long, PermissionRowBasicInfo> entry : desired.entrySet()) {
+                                    PermissionRowDomain current = existingByMenu.get(entry.getKey());
+                                    if (current == null) {
+                                        PermissionRowDomain domain = permissionRowDomainFactory.newInstance(entry.getValue());
+                                        domain.create();
+                                        ops.add(permissionRowDomainRepository.save(domain));
+                                    } else if (!entry.getValue().equals(current.getPermissionRowBasicInfo())) {
+                                        current.update(entry.getValue());
+                                        ops.add(permissionRowDomainRepository.save(current));
+                                    }
+                                }
+
+                                // 消失的行 = 撤销授权，物理删除（软删会占用 uk_role_menu 唯一键）
+                                List<Long> revokedIds = existing.stream()
+                                        .filter(d -> !desired.containsKey(d.getPermissionRowBasicInfo().menuId()))
+                                        .map(d -> d.getPermissionRowId().value())
+                                        .toList();
+                                if (!revokedIds.isEmpty()) {
+                                    ops.add(wipePermissionRowDomainService.wipeByIds(revokedIds));
+                                }
+
+                                return Flux.concat(ops).then();
+                            });
+                })
+                .then(invalidateGrantCaches());
+    }
+
+    /**
+     * 授权变更后失效相关缓存：行级范围解析缓存（row:scope 前缀，row-scope 子域约定）、
+     * 用户鉴权缓存与菜单树缓存（登录装配数据源为本表）。
+     */
+    private Mono<Void> invalidateGrantCaches() {
+        return reactiveRedisCacheHelper.deleteCache("row:scope:*").onErrorResume(e -> Mono.empty())
+                .then(reactiveRedisCacheHelper.deleteCache("user:*:menuWithPermissions").onErrorResume(e -> Mono.empty()))
+                .then(reactiveRedisCacheHelper.deleteCache("user:*:menuWithoutPermissions").onErrorResume(e -> Mono.empty()))
+                .then(reactiveRedisCacheHelper.deleteCache("auth:user:detail:*").onErrorResume(e -> Mono.empty()));
+    }
+
+    public Mono<Void> delete(List<Long> ids) {
+        return deletePermissionRowDomainService.deleteByIds(ids);
+    }
+
+    public Mono<Void> restore(List<Long> ids) {
+        return restorePermissionRowDomainService.restoreByIds(ids);
+    }
+
+    public Mono<Void> wipe(List<Long> ids) {
+        return wipePermissionRowDomainService.wipeByIds(ids);
+    }
+}
