@@ -15,12 +15,14 @@ import com.springddd.domain.permissionRow.exception.PermissionRowNotFoundExcepti
 import com.springddd.domain.permissionRow.exception.PermissionRowRoleIdNullException;
 import com.springddd.domain.permissionRow.exception.PermissionRowScopeNotAllowedException;
 import com.springddd.infrastructure.cache.util.ReactiveRedisCacheHelper;
+import com.springddd.infrastructure.persistence.entity.PermissionRowEntity;
 import com.springddd.infrastructure.persistence.entity.SysMenuEntity;
 import com.springddd.infrastructure.persistence.r2dbc.PermissionRowRepository;
 import com.springddd.infrastructure.persistence.r2dbc.SysMenuRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -147,6 +149,90 @@ public class PermissionRowCommandService {
                                 return Flux.concat(ops).then();
                             });
                 })
+                .then(invalidateGrantCaches());
+    }
+
+    /**
+     * 授权级联清理：角色被软删时，同步软删该角色全部授权行（含范围配置），并失效相关缓存。
+     */
+    public Mono<Void> cascadeDeleteByRoleIds(List<Long> roleIds) {
+        if (CollectionUtils.isEmpty(roleIds)) {
+            return Mono.empty();
+        }
+        return permissionRowRepository.findByRoleIdInAndDeleteStatus(roleIds, false)
+                .map(PermissionRowEntity::getId)
+                .collectList()
+                .flatMap(ids -> ids.isEmpty() ? Mono.empty() : deletePermissionRowDomainService.deleteByIds(ids))
+                .then(invalidateGrantCaches());
+    }
+
+    /**
+     * 授权级联清理：角色被还原时，同步还原该角色已软删的授权行，并失效相关缓存。
+     */
+    public Mono<Void> cascadeRestoreByRoleIds(List<Long> roleIds) {
+        if (CollectionUtils.isEmpty(roleIds)) {
+            return Mono.empty();
+        }
+        return permissionRowRepository.findByRoleIdInAndDeleteStatus(roleIds, true)
+                .map(PermissionRowEntity::getId)
+                .collectList()
+                .flatMap(ids -> ids.isEmpty() ? Mono.empty() : restorePermissionRowDomainService.restoreByIds(ids))
+                .then(invalidateGrantCaches());
+    }
+
+    /**
+     * 授权级联清理：角色被彻底删除时，同步物理删除该角色全部授权行（无论软删状态），并失效相关缓存。
+     */
+    public Mono<Void> cascadeWipeByRoleIds(List<Long> roleIds) {
+        if (CollectionUtils.isEmpty(roleIds)) {
+            return Mono.empty();
+        }
+        return permissionRowRepository.findByRoleIdIn(roleIds)
+                .map(PermissionRowEntity::getId)
+                .collectList()
+                .flatMap(ids -> ids.isEmpty() ? Mono.empty() : wipePermissionRowDomainService.wipeByIds(ids))
+                .then(invalidateGrantCaches());
+    }
+
+    /**
+     * 授权级联清理：菜单/按钮被软删时，同步软删引用这些菜单 ID（含后代）的授权行，并失效相关缓存。
+     */
+    public Mono<Void> cascadeDeleteByMenuIds(List<Long> menuIds) {
+        if (CollectionUtils.isEmpty(menuIds)) {
+            return Mono.empty();
+        }
+        return permissionRowRepository.findByMenuIdInAndDeleteStatus(menuIds, false)
+                .map(PermissionRowEntity::getId)
+                .collectList()
+                .flatMap(ids -> ids.isEmpty() ? Mono.empty() : deletePermissionRowDomainService.deleteByIds(ids))
+                .then(invalidateGrantCaches());
+    }
+
+    /**
+     * 授权级联清理：菜单/按钮被还原时，同步还原引用这些菜单 ID（含后代）的已软删授权行，并失效相关缓存。
+     */
+    public Mono<Void> cascadeRestoreByMenuIds(List<Long> menuIds) {
+        if (CollectionUtils.isEmpty(menuIds)) {
+            return Mono.empty();
+        }
+        return permissionRowRepository.findByMenuIdInAndDeleteStatus(menuIds, true)
+                .map(PermissionRowEntity::getId)
+                .collectList()
+                .flatMap(ids -> ids.isEmpty() ? Mono.empty() : restorePermissionRowDomainService.restoreByIds(ids))
+                .then(invalidateGrantCaches());
+    }
+
+    /**
+     * 授权级联清理：菜单/按钮被彻底删除时，同步物理删除引用这些菜单 ID（含后代）的授权行（无论软删状态），并失效相关缓存。
+     */
+    public Mono<Void> cascadeWipeByMenuIds(List<Long> menuIds) {
+        if (CollectionUtils.isEmpty(menuIds)) {
+            return Mono.empty();
+        }
+        return permissionRowRepository.findByMenuIdIn(menuIds)
+                .map(PermissionRowEntity::getId)
+                .collectList()
+                .flatMap(ids -> ids.isEmpty() ? Mono.empty() : wipePermissionRowDomainService.wipeByIds(ids))
                 .then(invalidateGrantCaches());
     }
 
