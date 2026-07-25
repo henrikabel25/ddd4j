@@ -4,6 +4,7 @@ import com.springddd.application.service.permissionRow.PermissionRowCommandServi
 import com.springddd.application.service.permissionRow.PermissionRowQueryService;
 import com.springddd.application.service.permissionRow.dto.PermissionRowCommand;
 import com.springddd.application.service.permissionRow.dto.PermissionRowPageQuery;
+import com.springddd.application.service.permissionRow.dto.PreviewQuery;
 import com.springddd.application.service.permissionRow.dto.SaveRoleGrantsCommand;
 import com.springddd.domain.util.ApiResponse;
 import jakarta.validation.Valid;
@@ -25,6 +26,11 @@ public class PermissionRowController {
     @PostMapping("/grantConsole")
     public Mono<ApiResponse> grantConsole(@RequestParam("roleId") Long roleId) {
         return ApiResponse.ok(queryService.grantConsole(roleId));
+    }
+
+    @PostMapping("/preview")
+    public Mono<ApiResponse> preview(@RequestBody @Valid PreviewQuery query) {
+        return ApiResponse.ok(queryService.preview(query));
     }
 
     @PostMapping("/saveByRole")
