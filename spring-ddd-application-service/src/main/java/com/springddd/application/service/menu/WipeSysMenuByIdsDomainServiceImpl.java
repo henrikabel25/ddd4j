@@ -1,5 +1,6 @@
 package com.springddd.application.service.menu;
 
+import com.springddd.application.service.permissionRow.PermissionRowCommandService;
 import com.springddd.domain.menu.WipeSysMenuByIdsDomainService;
 import com.springddd.infrastructure.cache.util.ReactiveRedisCacheHelper;
 import com.springddd.infrastructure.persistence.entity.SysMenuEntity;
@@ -27,6 +28,8 @@ public class WipeSysMenuByIdsDomainServiceImpl implements WipeSysMenuByIdsDomain
 
     private final ReactiveRedisCacheHelper reactiveRedisCacheHelper;
 
+    private final PermissionRowCommandService permissionRowCommandService;
+
     /**
      * Physically delete the menu and all its descendants.
      *
@@ -44,7 +47,8 @@ public class WipeSysMenuByIdsDomainServiceImpl implements WipeSysMenuByIdsDomain
                 .collectList()
                 .flatMap(allMenus -> {
                     List<Long> allIds = DeleteSysMenuByIdDomainServiceImpl.collectDescendantIds(allMenus, ids);
-                    return deleteInBatches(allIds)
+                    return permissionRowCommandService.cascadeWipeByMenuIds(allIds)
+                            .then(deleteInBatches(allIds))
                             .then(reactiveRedisCacheHelper.deleteCache("user:*:menuWithPermissions"))
                             .then(reactiveRedisCacheHelper.deleteCache("user:*:menuWithoutPermissions"))
                             .then(reactiveRedisCacheHelper.deleteCache("auth:user:detail:*").onErrorResume(e -> Mono.empty()));
