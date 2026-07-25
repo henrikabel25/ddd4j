@@ -58,7 +58,8 @@ public class PermissionRowQueryService {
     private final ObjectMapper objectMapper;
 
     /**
-     * 授权控制台组合查询：菜单树（含按钮，menuType=3 为叶子）+ 该角色已授权菜单 + 各行范围。读路径直查库。
+     * 授权控制台组合查询：菜单树（含按钮，menuType=3 为叶子）+ 该角色已授权菜单 + 各行范围
+     * + 授权集合版本戳（乐观锁，saveByRole 须原样回传）。读路径直查库。
      */
     public Mono<GrantConsoleView> grantConsole(Long roleId) {
         if (roleId == null) {
@@ -66,29 +67,27 @@ public class PermissionRowQueryService {
         }
         Mono<List<com.springddd.application.service.menu.dto.SysMenuView>> menuTree = sysMenuQueryService.getMenuTreeWithPermission();
 
-        Mono<Map<Long, PermissionRowScopeView>> scopes = r2dbcEntityTemplate
+        Mono<List<PermissionRowEntity>> rows = r2dbcEntityTemplate
                 .select(PermissionRowEntity.class)
                 .matching(Query.query(Criteria.where("role_id").is(roleId).and("delete_status").is(false)))
                 .all()
-                .collectList()
-                .map(rows -> {
-                    Map<Long, PermissionRowScopeView> map = new HashMap<>();
-                    for (PermissionRowEntity row : rows) {
-                        PermissionRowScopeView scope = new PermissionRowScopeView();
-                        scope.setDeptIds(readIds(row.getDeptIds()));
-                        scope.setDeptTreeIds(readIds(row.getDeptTreeIds()));
-                        scope.setPostIds(readIds(row.getPostIds()));
-                        scope.setUserIds(readIds(row.getUserIds()));
-                        map.put(row.getMenuId(), scope);
-                    }
-                    return map;
-                });
+                .collectList();
 
-        return Mono.zip(menuTree, scopes).map(tuple -> {
+        return Mono.zip(menuTree, rows).map(tuple -> {
+            Map<Long, PermissionRowScopeView> map = new HashMap<>();
+            for (PermissionRowEntity row : tuple.getT2()) {
+                PermissionRowScopeView scope = new PermissionRowScopeView();
+                scope.setDeptIds(readIds(row.getDeptIds()));
+                scope.setDeptTreeIds(readIds(row.getDeptTreeIds()));
+                scope.setPostIds(readIds(row.getPostIds()));
+                scope.setUserIds(readIds(row.getUserIds()));
+                map.put(row.getMenuId(), scope);
+            }
             GrantConsoleView view = new GrantConsoleView();
             view.setMenuTree(tuple.getT1());
-            view.setScopes(tuple.getT2());
-            view.setCheckedMenuIds(tuple.getT2().keySet().stream().toList());
+            view.setScopes(map);
+            view.setCheckedMenuIds(map.keySet().stream().toList());
+            view.setVersion(GrantVersionStamp.of(tuple.getT2()));
             return view;
         });
     }

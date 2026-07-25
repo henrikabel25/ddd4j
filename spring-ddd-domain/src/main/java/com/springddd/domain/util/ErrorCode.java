@@ -97,6 +97,7 @@ public enum ErrorCode {
     PERMISSION_ROW_DUPLICATE(1954, "error.permissionRow.duplicate"),
     PERMISSION_ROW_NOT_FOUND(1955, "error.permissionRow.notFound"),
     PERMISSION_ROW_MENU_DUPLICATE(1956, "error.permissionRow.menu.duplicate"),
+    PERMISSION_ROW_VERSION_CONFLICT(1957, "error.permissionRow.version.conflict"),
 
     ;
 

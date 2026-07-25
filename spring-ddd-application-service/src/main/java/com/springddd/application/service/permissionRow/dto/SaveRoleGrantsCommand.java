@@ -17,6 +17,12 @@ public class SaveRoleGrantsCommand implements Serializable {
     @NotNull
     private Long roleId;
 
+    /**
+     * 授权集合版本戳（grantConsole 出参原样回传）：乐观锁比对，与库内当前戳不一致即并发冲突。
+     */
+    @NotNull
+    private String version;
+
     @Valid
     private List<GrantItem> grants;
 

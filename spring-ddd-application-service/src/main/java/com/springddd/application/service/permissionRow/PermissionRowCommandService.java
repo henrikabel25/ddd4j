@@ -14,11 +14,13 @@ import com.springddd.domain.permissionRow.exception.PermissionRowMenuDuplicateEx
 import com.springddd.domain.permissionRow.exception.PermissionRowNotFoundException;
 import com.springddd.domain.permissionRow.exception.PermissionRowRoleIdNullException;
 import com.springddd.domain.permissionRow.exception.PermissionRowScopeNotAllowedException;
+import com.springddd.domain.permissionRow.exception.PermissionRowVersionConflictException;
 import com.springddd.infrastructure.cache.util.ReactiveRedisCacheHelper;
 import com.springddd.infrastructure.persistence.entity.PermissionRowEntity;
 import com.springddd.infrastructure.persistence.entity.SysMenuEntity;
 import com.springddd.infrastructure.persistence.r2dbc.PermissionRowRepository;
 import com.springddd.infrastructure.persistence.r2dbc.SysMenuRepository;
+import com.springddd.infrastructure.persistence.r2dbc.SysRoleRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,6 +58,8 @@ public class PermissionRowCommandService {
 
     private final SysMenuRepository sysMenuRepository;
 
+    private final SysRoleRepository sysRoleRepository;
+
     private final ReactiveRedisCacheHelper reactiveRedisCacheHelper;
 
     public Mono<Long> create(PermissionRowCommand command) {
@@ -80,6 +84,8 @@ public class PermissionRowCommandService {
     /**
      * 按角色全量保存授权集合：该角色授权行的全量替换
      * （新增行插入、消失行物理删除、范围列变化的更新），写路径穿领域对象。
+     * 乐观锁：事务内先对角色行 SELECT ... FOR UPDATE 串行化并发保存，
+     * 再重算授权集合版本戳与入参 version 比对，不一致即抛并发冲突异常回滚。
      */
     @Transactional(rollbackFor = Exception.class)
     public Mono<Void> saveByRole(SaveRoleGrantsCommand command) {
@@ -97,7 +103,9 @@ public class PermissionRowCommandService {
 
         List<Long> menuIds = grants.stream().map(SaveRoleGrantsCommand.GrantItem::getMenuId).toList();
 
-        return sysMenuRepository.findByIdInAndDeleteStatus(menuIds, false)
+        // 行锁必须是事务内首个语句：并发事务在此排队，先到者提交后后到者的快照才包含其写入
+        return sysRoleRepository.lockByIdForUpdate(command.getRoleId())
+                .thenMany(sysMenuRepository.findByIdInAndDeleteStatus(menuIds, false))
                 .collectMap(SysMenuEntity::getId, SysMenuEntity::getMenuType)
                 .flatMap(typeMap -> {
                     // 聚合不变量：目录(1)/按钮(3) 的授权行四个范围列必须为空
@@ -114,39 +122,47 @@ public class PermissionRowCommandService {
                     }
 
                     return permissionRowRepository.findByRoleIdAndDeleteStatus(command.getRoleId(), false)
-                            .flatMap(e -> permissionRowDomainRepository.load(new PermissionRowId(e.getId())))
                             .collectList()
-                            .flatMap(existing -> {
-                                Map<Long, PermissionRowDomain> existingByMenu = new HashMap<>();
-                                for (PermissionRowDomain domain : existing) {
-                                    existingByMenu.put(domain.getPermissionRowBasicInfo().menuId(), domain);
+                            .flatMap(entities -> {
+                                // 乐观锁比对：版本戳不一致 = 他人已改过该角色授权集合
+                                if (!GrantVersionStamp.of(entities).equals(command.getVersion())) {
+                                    return Mono.<Void>error(new PermissionRowVersionConflictException());
                                 }
+                                return Flux.fromIterable(entities)
+                                        .flatMap(e -> permissionRowDomainRepository.load(new PermissionRowId(e.getId())))
+                                        .collectList()
+                                        .flatMap(existing -> {
+                                            Map<Long, PermissionRowDomain> existingByMenu = new HashMap<>();
+                                            for (PermissionRowDomain domain : existing) {
+                                                existingByMenu.put(domain.getPermissionRowBasicInfo().menuId(), domain);
+                                            }
 
-                                List<Mono<?>> ops = new ArrayList<>();
+                                            List<Mono<?>> ops = new ArrayList<>();
 
-                                // 新增 / 更新
-                                for (Map.Entry<Long, PermissionRowBasicInfo> entry : desired.entrySet()) {
-                                    PermissionRowDomain current = existingByMenu.get(entry.getKey());
-                                    if (current == null) {
-                                        PermissionRowDomain domain = permissionRowDomainFactory.newInstance(entry.getValue());
-                                        domain.create();
-                                        ops.add(permissionRowDomainRepository.save(domain));
-                                    } else if (!entry.getValue().equals(current.getPermissionRowBasicInfo())) {
-                                        current.update(entry.getValue());
-                                        ops.add(permissionRowDomainRepository.save(current));
-                                    }
-                                }
+                                            // 新增 / 更新
+                                            for (Map.Entry<Long, PermissionRowBasicInfo> entry : desired.entrySet()) {
+                                                PermissionRowDomain current = existingByMenu.get(entry.getKey());
+                                                if (current == null) {
+                                                    PermissionRowDomain domain = permissionRowDomainFactory.newInstance(entry.getValue());
+                                                    domain.create();
+                                                    ops.add(permissionRowDomainRepository.save(domain));
+                                                } else if (!entry.getValue().equals(current.getPermissionRowBasicInfo())) {
+                                                    current.update(entry.getValue());
+                                                    ops.add(permissionRowDomainRepository.save(current));
+                                                }
+                                            }
 
-                                // 消失的行 = 撤销授权，物理删除（软删会占用 uk_role_menu 唯一键）
-                                List<Long> revokedIds = existing.stream()
-                                        .filter(d -> !desired.containsKey(d.getPermissionRowBasicInfo().menuId()))
-                                        .map(d -> d.getPermissionRowId().value())
-                                        .toList();
-                                if (!revokedIds.isEmpty()) {
-                                    ops.add(wipePermissionRowDomainService.wipeByIds(revokedIds));
-                                }
+                                            // 消失的行 = 撤销授权，物理删除（软删会占用 uk_role_menu 唯一键）
+                                            List<Long> revokedIds = existing.stream()
+                                                    .filter(d -> !desired.containsKey(d.getPermissionRowBasicInfo().menuId()))
+                                                    .map(d -> d.getPermissionRowId().value())
+                                                    .toList();
+                                            if (!revokedIds.isEmpty()) {
+                                                ops.add(wipePermissionRowDomainService.wipeByIds(revokedIds));
+                                            }
 
-                                return Flux.concat(ops).then();
+                                            return Flux.concat(ops).then();
+                                        });
                             });
                 })
                 .then(invalidateGrantCaches());
