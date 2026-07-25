@@ -11,4 +11,6 @@ public interface PermissionRowRepository extends ReactiveCrudRepository<Permissi
     Flux<PermissionRowEntity> findByRoleIdAndDeleteStatus(Long roleId, Boolean deleteStatus);
 
     Flux<PermissionRowEntity> findByRoleIdInAndMenuIdAndDeleteStatus(Collection<Long> roleIds, Long menuId, Boolean deleteStatus);
+
+    Flux<PermissionRowEntity> findByRoleIdInAndDeleteStatus(Collection<Long> roleIds, Boolean deleteStatus);
 }
