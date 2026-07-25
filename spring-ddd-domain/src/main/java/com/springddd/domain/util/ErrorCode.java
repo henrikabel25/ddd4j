@@ -13,8 +13,6 @@ public enum ErrorCode {
 
     ROLE_CODE_NULL(1100, "error.role.code.null"),
     ROLE_NAME_NULL(1101, "error.role.name.null"),
-    ROLE_DATA_SCOPE_NULL(1102, "error.role.dataScope.null"),
-    ROLE_DATA_SCOPE_INVALID(1105, "error.role.dataScope.invalid"),
     ROLE_ID_NULL(1103, "error.role.id.null"),
     ROLE_STATUS_NULL(1104, "error.role.status.null"),
 
@@ -84,15 +82,6 @@ public enum ErrorCode {
 
     USER_POST_USER_ID_NULL(1700, "error.userPost.userId.null"),
     USER_POST_POST_ID_NULL(1701, "error.userPost.postId.null"),
-
-    ROLE_MENU_DATA_SCOPE_ROLE_ID_NULL(1800, "error.roleMenuDataScope.roleId.null"),
-    ROLE_MENU_DATA_SCOPE_MENU_ID_NULL(1801, "error.roleMenuDataScope.menuId.null"),
-    ROLE_MENU_DATA_SCOPE_NULL(1802, "error.roleMenuDataScope.dataScope.null"),
-
-    PERMISSION_ROLE_ID_NULL(1803, "error.permission.roleId.null"),
-    PERMISSION_MENU_ID_NULL(1804, "error.permission.menuId.null"),
-    PERMISSION_SCOPE_TYPE_NULL(1805, "error.permission.scopeType.null"),
-    PERMISSION_SCOPE_TYPE_INVALID(1806, "error.permission.scopeType.invalid"),
 
     EVENT_APPLY_METHOD_NOT_FOUND(1900, "error.event.applyMethod.notFound"),
     EVENT_APPLY_METHOD_INVOKE_FAILED(1901, "error.event.applyMethod.invokeFailed"),

@@ -1,6 +1,7 @@
 package com.springddd.application.service.role.dto;
 
-import com.springddd.domain.role.DataPermission;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import lombok.Data;
 
 import java.io.Serializable;
@@ -8,6 +9,7 @@ import java.io.Serializable;
 @Data
 public class SysRoleView implements Serializable {
 
+    @JsonSerialize(using = ToStringSerializer.class)
     private Long id;
 
     private String roleName;
@@ -16,15 +18,11 @@ public class SysRoleView implements Serializable {
 
     private String roleDesc;
 
-    private Integer dataScope;
-
     private Boolean roleStatus;
 
     private Boolean ownerStatus;
 
     private Long deptId;
-
-    private DataPermission dataPermission;
 
     private Boolean deleteStatus;
 
