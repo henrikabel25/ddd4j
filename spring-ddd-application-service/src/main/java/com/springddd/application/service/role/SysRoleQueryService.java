@@ -1,7 +1,7 @@
 package com.springddd.application.service.role;
 
 
-import com.springddd.application.service.common.DataScopeQueryFilter;
+import com.springddd.application.service.permissionRow.RowScopeResolver;
 import com.springddd.application.service.role.dto.SysRolePageQuery;
 import com.springddd.application.service.role.dto.SysRoleQuery;
 import com.springddd.application.service.role.dto.SysRoleView;
@@ -29,7 +29,7 @@ public class SysRoleQueryService {
 
     private final SysRoleRepository sysRoleRepository;
 
-    private final DataScopeQueryFilter dataScopeQueryFilter;
+    private final RowScopeResolver rowScopeResolver;
 
     public Mono<PageResponse<SysRoleView>> index(Long menuId, SysRolePageQuery query) {
         Criteria criteria = Criteria.where(SysRoleQuery.Fields.deleteStatus).is(false);
@@ -40,11 +40,11 @@ public class SysRoleQueryService {
             criteria = criteria.and(SysRoleQuery.Fields.roleCode).like("%" + query.getRoleCode() + "%");
         }
         final Criteria baseCriteria = criteria;
-        return dataScopeQueryFilter.apply(menuId)
+        return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria finalCriteria = baseCriteria;
                     if (!scopeResult.isAll()) {
-                        finalCriteria = finalCriteria.and(DataScopeQueryFilter.createByInCriteria(SysRoleQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
+                        finalCriteria = finalCriteria.and(RowScopeResolver.createByInCriteria(SysRoleQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
                     }
                     Query qry = Query.query(finalCriteria)
                             .limit(query.getPageSize())
@@ -59,11 +59,11 @@ public class SysRoleQueryService {
 
     public Mono<PageResponse<SysRoleView>> recycle(Long menuId, SysRolePageQuery query) {
         Criteria baseCriteria = Criteria.where(SysRoleQuery.Fields.deleteStatus).is(true);
-        return dataScopeQueryFilter.apply(menuId)
+        return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = baseCriteria;
                     if (!scopeResult.isAll()) {
-                        criteria = criteria.and(DataScopeQueryFilter.createByInCriteria(SysRoleQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
+                        criteria = criteria.and(RowScopeResolver.createByInCriteria(SysRoleQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
                     }
                     Query qry = Query.query(criteria)
                             .limit(query.getPageSize())

@@ -1,6 +1,6 @@
 package com.springddd.application.service.user;
 
-import com.springddd.application.service.common.DataScopeQueryFilter;
+import com.springddd.application.service.permissionRow.RowScopeResolver;
 import com.springddd.application.service.user.dto.SysUserPostPageQuery;
 import com.springddd.application.service.user.dto.SysUserPostQuery;
 import com.springddd.application.service.user.dto.SysUserPostView;
@@ -28,7 +28,7 @@ public class SysUserPostQueryService {
 
     private final R2dbcEntityTemplate r2dbcEntityTemplate;
 
-    private final DataScopeQueryFilter dataScopeQueryFilter;
+    private final RowScopeResolver rowScopeResolver;
 
     public Mono<List<SysUserPostView>> listByUserId(Long userId) {
         return sysUserPostRepository.findByUserIdAndDeleteStatusFalse(userId)
@@ -37,7 +37,7 @@ public class SysUserPostQueryService {
     }
 
     public Mono<PageResponse<SysUserPostView>> index(Long menuId, SysUserPostPageQuery query) {
-        return dataScopeQueryFilter.apply(menuId)
+        return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria.where(SysUserPostQuery.Fields.deleteStatus).is(false);
                     if (!ObjectUtils.isEmpty(query.getUserId())) {
@@ -47,7 +47,7 @@ public class SysUserPostQueryService {
                         criteria = criteria.and(SysUserPostQuery.Fields.postId).is(query.getPostId());
                     }
                     if (!scopeResult.isAll()) {
-                        criteria = criteria.and(DataScopeQueryFilter.createByInCriteria(SysUserPostQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
+                        criteria = criteria.and(RowScopeResolver.createByInCriteria(SysUserPostQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
                     }
                     Query qry = Query.query(criteria)
                             .limit(query.getPageSize())
@@ -60,11 +60,11 @@ public class SysUserPostQueryService {
 
     public Mono<PageResponse<SysUserPostView>> recycle(Long menuId, SysUserPostPageQuery query) {
         Criteria baseCriteria = Criteria.where(SysUserPostQuery.Fields.deleteStatus).is(true);
-        return dataScopeQueryFilter.apply(menuId)
+        return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = baseCriteria;
                     if (!scopeResult.isAll()) {
-                        criteria = criteria.and(DataScopeQueryFilter.createByInCriteria(SysUserPostQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
+                        criteria = criteria.and(RowScopeResolver.createByInCriteria(SysUserPostQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
                     }
                     Query qry = Query.query(criteria)
                             .limit(query.getPageSize())

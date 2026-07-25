@@ -4,7 +4,11 @@ import com.springddd.infrastructure.persistence.entity.PermissionRowEntity;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import reactor.core.publisher.Flux;
 
+import java.util.Collection;
+
 public interface PermissionRowRepository extends ReactiveCrudRepository<PermissionRowEntity, Long> {
 
     Flux<PermissionRowEntity> findByRoleIdAndDeleteStatus(Long roleId, Boolean deleteStatus);
+
+    Flux<PermissionRowEntity> findByRoleIdInAndMenuIdAndDeleteStatus(Collection<Long> roleIds, Long menuId, Boolean deleteStatus);
 }

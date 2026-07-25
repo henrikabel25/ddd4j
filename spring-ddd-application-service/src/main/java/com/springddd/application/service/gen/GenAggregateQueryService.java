@@ -1,7 +1,7 @@
 package com.springddd.application.service.gen;
 
 
-import com.springddd.application.service.common.DataScopeQueryFilter;
+import com.springddd.application.service.permissionRow.RowScopeResolver;
 import com.springddd.application.service.gen.dto.GenAggregatePageQuery;
 import com.springddd.application.service.gen.dto.GenAggregateQuery;
 import com.springddd.application.service.gen.dto.GenAggregateView;
@@ -26,18 +26,18 @@ public class GenAggregateQueryService {
 
     private final GenAggregateViewMapStruct aggregateViewMapStruct;
 
-    private final DataScopeQueryFilter dataScopeQueryFilter;
+    private final RowScopeResolver rowScopeResolver;
 
     public Mono<PageResponse<GenAggregateView>> index(Long menuId, GenAggregatePageQuery query) {
         if (ObjectUtils.isEmpty(query.getInfoId())) {
             return Mono.empty();
         }
-        return dataScopeQueryFilter.apply(menuId)
+        return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria.where(GenAggregateQuery.Fields.deleteStatus).is(false)
                             .and(GenAggregateQuery.Fields.infoId).is(query.getInfoId());
                     if (!scopeResult.isAll()) {
-                        criteria = criteria.and(DataScopeQueryFilter.createByInCriteria(GenAggregateQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
+                        criteria = criteria.and(RowScopeResolver.createByInCriteria(GenAggregateQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
                     }
                     Query qry = Query.query(criteria)
                             .limit(query.getPageSize())
