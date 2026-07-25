@@ -2,7 +2,6 @@ package com.springddd.application.service.auth;
 
 import com.springddd.application.service.menu.SysMenuQueryService;
 import com.springddd.application.service.menu.dto.SysMenuView;
-import com.springddd.application.service.role.SysRoleMenuQueryService;
 import com.springddd.application.service.role.SysRoleQueryService;
 import com.springddd.application.service.role.dto.SysRoleView;
 import com.springddd.application.service.user.SysUserQueryService;
@@ -10,6 +9,7 @@ import com.springddd.application.service.user.SysUserRoleQueryService;
 import com.springddd.application.service.user.dto.SysUserRoleView;
 import com.springddd.domain.auth.AuthUser;
 import com.springddd.domain.user.UserId;
+import com.springddd.infrastructure.persistence.r2dbc.PermissionRowRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.userdetails.ReactiveUserDetailsService;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -29,7 +29,7 @@ public class AuthReactiveUserDetailsService implements ReactiveUserDetailsServic
 
     private final SysUserRoleQueryService sysUserRoleQueryService;
 
-    private final SysRoleMenuQueryService sysRoleMenuQueryService;
+    private final PermissionRowRepository permissionRowRepository;
 
     private final SysMenuQueryService sysMenuQueryService;
 
@@ -60,13 +60,10 @@ public class AuthReactiveUserDetailsService implements ReactiveUserDetailsServic
                                                     .toList();
                                             user.setRoles(roles);
 
-                                            return Flux.fromIterable(roleIds)
-                                                    .flatMap(roleId ->
-                                                            sysRoleMenuQueryService.queryLinkRoleAndMenus(roleId)
-                                                                    .flatMapMany(Flux::fromIterable)
-                                                    )
-                                                    .flatMap(roleMenuView ->
-                                                            sysMenuQueryService.queryByMenuId(roleMenuView.getMenuId())
+                                            // 授权事实源已切换为 permission_row（行存在 = 授权），多角色取 menuId 并集
+                                            return permissionRowRepository.findByRoleIdInAndDeleteStatus(roleIds, false)
+                                                    .flatMap(permissionRow ->
+                                                            sysMenuQueryService.queryByMenuId(permissionRow.getMenuId())
                                                                     .switchIfEmpty(Mono.empty())
                                                     )
                                                     .collectList()
