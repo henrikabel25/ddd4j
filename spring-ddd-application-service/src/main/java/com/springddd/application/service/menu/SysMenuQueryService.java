@@ -1,6 +1,6 @@
 package com.springddd.application.service.menu;
 
-import com.springddd.application.service.common.DataScopeQueryFilter;
+import com.springddd.application.service.permissionRow.RowScopeResolver;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.springddd.application.service.menu.dto.SysMenuQuery;
@@ -50,7 +50,7 @@ public class SysMenuQueryService {
 
     private final SysRoleQueryService sysRoleQueryService;
 
-    private final DataScopeQueryFilter dataScopeQueryFilter;
+    private final RowScopeResolver rowScopeResolver;
 
     /* ==========================================================
      * Flat / paginated listing (no tree building)
@@ -58,11 +58,11 @@ public class SysMenuQueryService {
 
     public Mono<PageResponse<SysMenuView>> index(Long menuId, SysMenuQuery query) {
         Criteria baseCriteria = Criteria.where(SysMenuQuery.Fields.deleteStatus).is(false);
-        return dataScopeQueryFilter.apply(menuId)
+        return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = baseCriteria;
                     if (!scopeResult.isAll()) {
-                        criteria = criteria.and(DataScopeQueryFilter.createByInCriteria(SysMenuQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
+                        criteria = criteria.and(RowScopeResolver.createByInCriteria(SysMenuQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
                     }
                     Query qry = Query.query(criteria).sort(Sort.by("sort_order"));
                     Mono<List<SysMenuView>> list = r2dbcEntityTemplate.select(SysMenuEntity.class).matching(qry).all().collectList()
@@ -159,11 +159,11 @@ public class SysMenuQueryService {
 
     public Mono<PageResponse<SysMenuView>> recycle(Long menuId, SysMenuQuery query) {
         Criteria baseCriteria = Criteria.where(SysMenuQuery.Fields.deleteStatus).is(true);
-        return dataScopeQueryFilter.apply(menuId)
+        return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = baseCriteria;
                     if (!scopeResult.isAll()) {
-                        criteria = criteria.and(DataScopeQueryFilter.createByInCriteria(SysMenuQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
+                        criteria = criteria.and(RowScopeResolver.createByInCriteria(SysMenuQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
                     }
                     Query qry = Query.query(criteria).sort(Sort.by("sort_order"));
                     Mono<List<SysMenuView>> list = r2dbcEntityTemplate.select(SysMenuEntity.class).matching(qry).all().collectList()

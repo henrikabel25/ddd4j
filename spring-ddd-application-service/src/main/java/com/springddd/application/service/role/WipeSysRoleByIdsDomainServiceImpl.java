@@ -1,6 +1,6 @@
 package com.springddd.application.service.role;
 
-import com.springddd.application.service.role.dto.SysRoleMenuView;
+import com.springddd.application.service.permissionRow.PermissionRowCommandService;
 import com.springddd.application.service.user.SysUserRoleCommandService;
 import com.springddd.application.service.user.SysUserRoleQueryService;
 import com.springddd.application.service.user.dto.SysUserRoleView;
@@ -26,9 +26,7 @@ public class WipeSysRoleByIdsDomainServiceImpl implements WipeSysRoleByIdsDomain
 
     private final SysUserRoleCommandService sysUserRoleCommandService;
 
-    private final SysRoleMenuQueryService sysRoleMenuQueryService;
-
-    private final SysRoleMenuCommandService sysRoleMenuCommandService;
+    private final PermissionRowCommandService permissionRowCommandService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -41,15 +39,8 @@ public class WipeSysRoleByIdsDomainServiceImpl implements WipeSysRoleByIdsDomain
                                 return Mono.empty();
                             }
                             return sysUserRoleCommandService.wipe(urIds);
-                        })
-                        .then(sysRoleMenuQueryService.queryLinkRoleAndMenus(roleId))
-                        .flatMap(rm -> {
-                            List<Long> rmIds = rm.stream().map(SysRoleMenuView::getId).toList();
-                            if (CollectionUtils.isEmpty(rmIds)) {
-                                return Mono.empty();
-                            }
-                            return sysRoleMenuCommandService.wipe(rmIds);
                         }), ReactiveSecurityUtils.concurrency())
+                .then(permissionRowCommandService.cascadeWipeByRoleIds(ids))
                 .thenMany(sysRoleRepository.deleteAllById(ids)).then();
     }
 }

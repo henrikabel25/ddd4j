@@ -1,6 +1,6 @@
 package com.springddd.application.service.user;
 
-import com.springddd.application.service.common.DataScopeQueryFilter;
+import com.springddd.application.service.permissionRow.RowScopeResolver;
 import com.springddd.application.service.user.dto.SysUserPostPageQuery;
 import com.springddd.application.service.user.dto.SysUserPostView;
 import com.springddd.application.service.user.dto.SysUserPostViewMapStruct;
@@ -26,7 +26,7 @@ class SysUserPostQueryServiceTest {
     private SysUserPostRepository sysUserPostRepository;
     private SysUserPostViewMapStruct sysUserPostViewMapStruct;
     private R2dbcEntityTemplate r2dbcEntityTemplate;
-    private DataScopeQueryFilter dataScopeQueryFilter;
+    private RowScopeResolver rowScopeResolver;
     private SysUserPostQueryService service;
 
     @BeforeEach
@@ -34,8 +34,8 @@ class SysUserPostQueryServiceTest {
         sysUserPostRepository = Mockito.mock(SysUserPostRepository.class);
         sysUserPostViewMapStruct = Mockito.mock(SysUserPostViewMapStruct.class);
         r2dbcEntityTemplate = Mockito.mock(R2dbcEntityTemplate.class, Mockito.RETURNS_DEEP_STUBS);
-        dataScopeQueryFilter = Mockito.mock(DataScopeQueryFilter.class);
-        service = new SysUserPostQueryService(sysUserPostRepository, sysUserPostViewMapStruct, r2dbcEntityTemplate, dataScopeQueryFilter);
+        rowScopeResolver = Mockito.mock(RowScopeResolver.class);
+        service = new SysUserPostQueryService(sysUserPostRepository, sysUserPostViewMapStruct, r2dbcEntityTemplate, rowScopeResolver);
     }
 
     @Test
@@ -71,7 +71,7 @@ class SysUserPostQueryServiceTest {
         SysUserPostView view = new SysUserPostView();
         view.setId(1L);
 
-        Mockito.when(dataScopeQueryFilter.apply(1L)).thenReturn(Mono.just(com.springddd.application.service.common.DataScopeResult.all()));
+        Mockito.when(rowScopeResolver.resolve(1L)).thenReturn(Mono.just(com.springddd.application.service.permissionRow.RowScopeResult.all()));
         Mockito.when(r2dbcEntityTemplate.select(SysUserPostEntity.class).matching(any(Query.class)).all().collectList()).thenReturn(Mono.just(List.of(entity)));
         Mockito.when(r2dbcEntityTemplate.count(any(Query.class), eq(SysUserPostEntity.class))).thenReturn(Mono.just(1L));
         Mockito.when(sysUserPostViewMapStruct.toViews(List.of(entity))).thenReturn(List.of(view));
@@ -99,8 +99,8 @@ class SysUserPostQueryServiceTest {
         SysUserPostView view = new SysUserPostView();
         view.setId(1L);
 
-        Mockito.when(dataScopeQueryFilter.apply(1L))
-                .thenReturn(Mono.just(new com.springddd.application.service.common.DataScopeResult(Set.of("zhangsan"))));
+        Mockito.when(rowScopeResolver.resolve(1L))
+                .thenReturn(Mono.just(com.springddd.application.service.permissionRow.RowScopeResult.of(Set.of("zhangsan"))));
         Mockito.when(r2dbcEntityTemplate.select(SysUserPostEntity.class).matching(any(Query.class)).all().collectList()).thenReturn(Mono.just(List.of(entity)));
         Mockito.when(r2dbcEntityTemplate.count(any(Query.class), eq(SysUserPostEntity.class))).thenReturn(Mono.just(1L));
         Mockito.when(sysUserPostViewMapStruct.toViews(List.of(entity))).thenReturn(List.of(view));
@@ -121,7 +121,7 @@ class SysUserPostQueryServiceTest {
         SysUserPostView view = new SysUserPostView();
         view.setId(1L);
 
-        Mockito.when(dataScopeQueryFilter.apply(1L)).thenReturn(Mono.just(com.springddd.application.service.common.DataScopeResult.all()));
+        Mockito.when(rowScopeResolver.resolve(1L)).thenReturn(Mono.just(com.springddd.application.service.permissionRow.RowScopeResult.all()));
         Mockito.when(r2dbcEntityTemplate.select(SysUserPostEntity.class).matching(any(Query.class)).all().collectList()).thenReturn(Mono.just(List.of(entity)));
         Mockito.when(r2dbcEntityTemplate.count(any(Query.class), eq(SysUserPostEntity.class))).thenReturn(Mono.just(1L));
         Mockito.when(sysUserPostViewMapStruct.toViews(List.of(entity))).thenReturn(List.of(view));

@@ -1,6 +1,6 @@
 package com.springddd.application.service.dept;
 
-import com.springddd.application.service.common.DataScopeQueryFilter;
+import com.springddd.application.service.permissionRow.RowScopeResolver;
 import com.springddd.application.service.dept.dto.SysDeptQuery;
 import com.springddd.application.service.dept.dto.SysDeptView;
 import com.springddd.application.service.dept.dto.SysDeptViewMapStruct;
@@ -25,15 +25,15 @@ public class SysDeptQueryService {
 
     private final SysDeptViewMapStruct sysDeptViewMapStruct;
 
-    private final DataScopeQueryFilter dataScopeQueryFilter;
+    private final RowScopeResolver rowScopeResolver;
 
     public Mono<PageResponse<SysDeptView>> index(Long menuId, SysDeptQuery query) {
         Criteria baseCriteria = Criteria.where(SysDeptQuery.Fields.deleteStatus).is(false);
-        return dataScopeQueryFilter.apply(menuId)
+        return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = baseCriteria;
                     if (!scopeResult.isAll()) {
-                        criteria = criteria.and(DataScopeQueryFilter.createByInCriteria(SysDeptQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
+                        criteria = criteria.and(RowScopeResolver.createByInCriteria(SysDeptQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
                     }
                     Query qry = Query.query(criteria);
                     Mono<List<SysDeptView>> list = r2dbcEntityTemplate.select(SysDeptEntity.class).matching(qry).all().collectList().map(sysDeptViewMapStruct::toViews);
@@ -44,11 +44,11 @@ public class SysDeptQueryService {
 
     public Mono<PageResponse<SysDeptView>> recycle(Long menuId, SysDeptQuery query) {
         Criteria baseCriteria = Criteria.where(SysDeptQuery.Fields.deleteStatus).is(true);
-        return dataScopeQueryFilter.apply(menuId)
+        return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = baseCriteria;
                     if (!scopeResult.isAll()) {
-                        criteria = criteria.and(DataScopeQueryFilter.createByInCriteria(SysDeptQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
+                        criteria = criteria.and(RowScopeResolver.createByInCriteria(SysDeptQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
                     }
                     Query qry = Query.query(criteria);
                     Mono<List<SysDeptView>> list = r2dbcEntityTemplate.select(SysDeptEntity.class).matching(qry).all().collectList().map(sysDeptViewMapStruct::toViews);

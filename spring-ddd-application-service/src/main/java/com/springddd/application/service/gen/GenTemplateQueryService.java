@@ -1,6 +1,6 @@
 package com.springddd.application.service.gen;
 
-import com.springddd.application.service.common.DataScopeQueryFilter;
+import com.springddd.application.service.permissionRow.RowScopeResolver;
 import com.springddd.application.service.gen.dto.GenTemplatePageQuery;
 import com.springddd.application.service.gen.dto.GenTemplateQuery;
 import com.springddd.application.service.gen.dto.GenTemplateView;
@@ -25,17 +25,17 @@ public class GenTemplateQueryService {
 
     private final GenTemplateViewMapStruct genTemplateViewMapStruct;
 
-    private final DataScopeQueryFilter dataScopeQueryFilter;
+    private final RowScopeResolver rowScopeResolver;
 
     public Mono<PageResponse<GenTemplateView>> index(Long menuId, GenTemplatePageQuery query) {
-        return dataScopeQueryFilter.apply(menuId)
+        return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria.where(GenTemplateQuery.Fields.deleteStatus).is(false);
                     if (!ObjectUtils.isEmpty(query.getTemplateName())) {
                         criteria = criteria.and(GenTemplateQuery.Fields.templateName).like("%" + query.getTemplateName() + "%");
                     }
                     if (!scopeResult.isAll()) {
-                        criteria = criteria.and(DataScopeQueryFilter.createByInCriteria(GenTemplateQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
+                        criteria = criteria.and(RowScopeResolver.createByInCriteria(GenTemplateQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
                     }
                     Query qry = Query.query(criteria)
                             .limit(query.getPageSize())
@@ -47,11 +47,11 @@ public class GenTemplateQueryService {
     }
 
     public Mono<PageResponse<GenTemplateView>> recycle(Long menuId, GenTemplatePageQuery query) {
-        return dataScopeQueryFilter.apply(menuId)
+        return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria.where(GenTemplateQuery.Fields.deleteStatus).is(true);
                     if (!scopeResult.isAll()) {
-                        criteria = criteria.and(DataScopeQueryFilter.createByInCriteria(GenTemplateQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
+                        criteria = criteria.and(RowScopeResolver.createByInCriteria(GenTemplateQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
                     }
                     Query qry = Query.query(criteria)
                             .limit(query.getPageSize())

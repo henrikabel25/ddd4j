@@ -1,6 +1,6 @@
 package com.springddd.application.service.gen;
 
-import com.springddd.application.service.common.DataScopeQueryFilter;
+import com.springddd.application.service.permissionRow.RowScopeResolver;
 import com.springddd.application.service.gen.dto.GenColumnBindPageQuery;
 import com.springddd.application.service.gen.dto.GenColumnBindView;
 import com.springddd.application.service.gen.dto.GenColumnBindViewMapStruct;
@@ -24,17 +24,17 @@ public class GenColumnBindQueryService {
 
     private final GenColumnBindViewMapStruct genColumnBindViewMapStruct;
 
-    private final DataScopeQueryFilter dataScopeQueryFilter;
+    private final RowScopeResolver rowScopeResolver;
 
     public Mono<PageResponse<GenColumnBindView>> index(Long menuId, GenColumnBindPageQuery query) {
-        return dataScopeQueryFilter.apply(menuId)
+        return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria.where(GenColumnBindPageQuery.Fields.deleteStatus).is(false);
                     if (!ObjectUtils.isEmpty(query.getColumnType())) {
                         criteria = criteria.and(GenColumnBindPageQuery.Fields.columnType).like("%" + query.getColumnType() + "%");
                     }
                     if (!scopeResult.isAll()) {
-                        criteria = criteria.and(DataScopeQueryFilter.createByInCriteria(GenColumnBindPageQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
+                        criteria = criteria.and(RowScopeResolver.createByInCriteria(GenColumnBindPageQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
                     }
                     Query qry = Query.query(criteria)
                             .limit(query.getPageSize())
@@ -46,11 +46,11 @@ public class GenColumnBindQueryService {
     }
 
     public Mono<PageResponse<GenColumnBindView>> recycle(Long menuId, GenColumnBindPageQuery query) {
-        return dataScopeQueryFilter.apply(menuId)
+        return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria.where(GenColumnBindPageQuery.Fields.deleteStatus).is(true);
                     if (!scopeResult.isAll()) {
-                        criteria = criteria.and(DataScopeQueryFilter.createByInCriteria(GenColumnBindPageQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
+                        criteria = criteria.and(RowScopeResolver.createByInCriteria(GenColumnBindPageQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
                     }
                     Query qry = Query.query(criteria)
                             .limit(query.getPageSize())

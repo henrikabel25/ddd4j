@@ -1,6 +1,6 @@
 package com.springddd.application.service.dict;
 
-import com.springddd.application.service.common.DataScopeQueryFilter;
+import com.springddd.application.service.permissionRow.RowScopeResolver;
 import com.springddd.application.service.dict.dto.*;
 import com.springddd.domain.util.PageResponse;
 import com.springddd.infrastructure.persistence.entity.SysDictItemEntity;
@@ -22,10 +22,10 @@ public class SysDictItemQueryService {
 
     private final SysDictItemViewMapStruct sysDictItemViewMapStruct;
 
-    private final DataScopeQueryFilter dataScopeQueryFilter;
+    private final RowScopeResolver rowScopeResolver;
 
     public Mono<PageResponse<SysDictItemView>> index(Long menuId, SysDictItemPageQuery query) {
-        return dataScopeQueryFilter.apply(menuId)
+        return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria
                             .where(SysDictItemQuery.Fields.deleteStatus).is(false);
@@ -33,7 +33,7 @@ public class SysDictItemQueryService {
                         criteria = criteria.and(SysDictItemQuery.Fields.dictId).is(query.getDictId());
                     }
                     if (!scopeResult.isAll()) {
-                        criteria = criteria.and(DataScopeQueryFilter.createByInCriteria(SysDictItemQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
+                        criteria = criteria.and(RowScopeResolver.createByInCriteria(SysDictItemQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
                     }
                     Query qry = Query.query(criteria)
                             .limit(query.getPageSize())
@@ -45,7 +45,7 @@ public class SysDictItemQueryService {
     }
 
     public Mono<PageResponse<SysDictItemView>> recycle(Long menuId, SysDictItemPageQuery query) {
-        return dataScopeQueryFilter.apply(menuId)
+        return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria
                             .where(SysDictItemQuery.Fields.deleteStatus).is(true);
@@ -53,7 +53,7 @@ public class SysDictItemQueryService {
                         criteria = criteria.and(SysDictItemQuery.Fields.dictId).is(query.getDictId());
                     }
                     if (!scopeResult.isAll()) {
-                        criteria = criteria.and(DataScopeQueryFilter.createByInCriteria(SysDictItemQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
+                        criteria = criteria.and(RowScopeResolver.createByInCriteria(SysDictItemQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
                     }
                     Query qry = Query.query(criteria)
                             .limit(query.getPageSize())

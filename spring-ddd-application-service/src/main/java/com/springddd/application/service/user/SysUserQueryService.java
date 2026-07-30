@@ -1,6 +1,6 @@
 package com.springddd.application.service.user;
 
-import com.springddd.application.service.common.DataScopeQueryFilter;
+import com.springddd.application.service.permissionRow.RowScopeResolver;
 import com.springddd.application.service.user.dto.SysUserPageQuery;
 import com.springddd.application.service.user.dto.SysUserQuery;
 import com.springddd.application.service.user.dto.SysUserView;
@@ -25,15 +25,15 @@ public class SysUserQueryService {
 
     private final SysUserViewMapStruct sysUserViewMapStruct;
 
-    private final DataScopeQueryFilter dataScopeQueryFilter;
+    private final RowScopeResolver rowScopeResolver;
 
     public Mono<PageResponse<SysUserView>> index(Long menuId, SysUserPageQuery query) {
         Criteria baseCriteria = buildIndexBaseCriteria(query);
-        return dataScopeQueryFilter.apply(menuId)
+        return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = baseCriteria;
                     if (!scopeResult.isAll()) {
-                        criteria = criteria.and(DataScopeQueryFilter.createByInCriteria(SysUserQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
+                        criteria = criteria.and(RowScopeResolver.createByInCriteria(SysUserQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
                     }
                     Query qry = Query.query(criteria)
                             .limit(query.getPageSize())
@@ -57,11 +57,11 @@ public class SysUserQueryService {
 
     public Mono<PageResponse<SysUserView>> recycle(Long menuId, SysUserPageQuery query) {
         Criteria baseCriteria = Criteria.where(SysUserPageQuery.Fields.deleteStatus).is(true);
-        return dataScopeQueryFilter.apply(menuId)
+        return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = baseCriteria;
                     if (!scopeResult.isAll()) {
-                        criteria = criteria.and(DataScopeQueryFilter.createByInCriteria(SysUserQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
+                        criteria = criteria.and(RowScopeResolver.createByInCriteria(SysUserQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
                     }
                     Query qry = Query.query(criteria)
                             .limit(query.getPageSize())

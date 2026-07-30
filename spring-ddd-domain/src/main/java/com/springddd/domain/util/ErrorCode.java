@@ -9,11 +9,10 @@ public enum ErrorCode {
 
     USER_NAME_NULL(1000, "error.user.name.null"),
     USER_PASSWORD_NULL(1001, "error.user.password.null"),
+    USER_NOT_FOUND(1002, "error.user.notFound"),
 
     ROLE_CODE_NULL(1100, "error.role.code.null"),
     ROLE_NAME_NULL(1101, "error.role.name.null"),
-    ROLE_DATA_SCOPE_NULL(1102, "error.role.dataScope.null"),
-    ROLE_DATA_SCOPE_INVALID(1105, "error.role.dataScope.invalid"),
     ROLE_ID_NULL(1103, "error.role.id.null"),
     ROLE_STATUS_NULL(1104, "error.role.status.null"),
 
@@ -84,21 +83,21 @@ public enum ErrorCode {
     USER_POST_USER_ID_NULL(1700, "error.userPost.userId.null"),
     USER_POST_POST_ID_NULL(1701, "error.userPost.postId.null"),
 
-    ROLE_MENU_DATA_SCOPE_ROLE_ID_NULL(1800, "error.roleMenuDataScope.roleId.null"),
-    ROLE_MENU_DATA_SCOPE_MENU_ID_NULL(1801, "error.roleMenuDataScope.menuId.null"),
-    ROLE_MENU_DATA_SCOPE_NULL(1802, "error.roleMenuDataScope.dataScope.null"),
-
-    PERMISSION_ROLE_ID_NULL(1803, "error.permission.roleId.null"),
-    PERMISSION_MENU_ID_NULL(1804, "error.permission.menuId.null"),
-    PERMISSION_SCOPE_TYPE_NULL(1805, "error.permission.scopeType.null"),
-    PERMISSION_SCOPE_TYPE_INVALID(1806, "error.permission.scopeType.invalid"),
-
     EVENT_APPLY_METHOD_NOT_FOUND(1900, "error.event.applyMethod.notFound"),
     EVENT_APPLY_METHOD_INVOKE_FAILED(1901, "error.event.applyMethod.invokeFailed"),
     EVENT_TYPE_NOT_REGISTERED(1902, "error.event.type.notRegistered"),
     EVENT_ENTITY_ID_NULL(1903, "error.event.entityId.null"),
     EVENT_JSON_SERIALIZE_FAILED(1904, "error.event.json.serializeFailed"),
     EVENT_JSON_DESERIALIZE_FAILED(1905, "error.event.json.deserializeFailed"),
+
+    PERMISSION_ROW_ROLE_ID_NULL(1950, "error.permissionRow.roleId.null"),
+    PERMISSION_ROW_MENU_ID_NULL(1951, "error.permissionRow.menuId.null"),
+    PERMISSION_ROW_SCOPE_DUPLICATE(1952, "error.permissionRow.scope.duplicate"),
+    PERMISSION_ROW_SCOPE_NOT_ALLOWED(1953, "error.permissionRow.scope.notAllowed"),
+    PERMISSION_ROW_DUPLICATE(1954, "error.permissionRow.duplicate"),
+    PERMISSION_ROW_NOT_FOUND(1955, "error.permissionRow.notFound"),
+    PERMISSION_ROW_MENU_DUPLICATE(1956, "error.permissionRow.menu.duplicate"),
+    PERMISSION_ROW_VERSION_CONFLICT(1957, "error.permissionRow.version.conflict"),
 
     ;
 

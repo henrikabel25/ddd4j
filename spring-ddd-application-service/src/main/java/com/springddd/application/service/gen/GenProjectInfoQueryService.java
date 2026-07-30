@@ -1,6 +1,6 @@
 package com.springddd.application.service.gen;
 
-import com.springddd.application.service.common.DataScopeQueryFilter;
+import com.springddd.application.service.permissionRow.RowScopeResolver;
 import com.springddd.application.service.gen.dto.GenProjectInfoPageQuery;
 import com.springddd.application.service.gen.dto.GenProjectInfoQuery;
 import com.springddd.application.service.gen.dto.GenProjectInfoView;
@@ -26,17 +26,17 @@ public class GenProjectInfoQueryService {
 
     private final GenProjectInfoViewMapStruct genProjectInfoViewMapStruct;
 
-    private final DataScopeQueryFilter dataScopeQueryFilter;
+    private final RowScopeResolver rowScopeResolver;
 
     public Mono<PageResponse<GenProjectInfoView>> index(Long menuId, GenProjectInfoQuery query) {
-        return dataScopeQueryFilter.apply(menuId)
+        return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria.where(GenProjectInfoPageQuery.Fields.deleteStatus).is(false);
                     if (!ObjectUtils.isEmpty(query.getTableName())) {
                         criteria = criteria.and(GenProjectInfoPageQuery.Fields.tableName).is(query.getTableName());
                     }
                     if (!scopeResult.isAll()) {
-                        criteria = criteria.and(DataScopeQueryFilter.createByInCriteria(GenProjectInfoPageQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
+                        criteria = criteria.and(RowScopeResolver.createByInCriteria(GenProjectInfoPageQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
                     }
                     Query qry = Query.query(criteria)
                             .limit(Integer.MAX_VALUE)

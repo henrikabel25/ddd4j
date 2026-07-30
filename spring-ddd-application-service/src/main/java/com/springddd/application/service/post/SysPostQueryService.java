@@ -1,6 +1,6 @@
 package com.springddd.application.service.post;
 
-import com.springddd.application.service.common.DataScopeQueryFilter;
+import com.springddd.application.service.permissionRow.RowScopeResolver;
 import com.springddd.application.service.post.dto.SysPostPageQuery;
 import com.springddd.application.service.post.dto.SysPostQuery;
 import com.springddd.application.service.post.dto.SysPostView;
@@ -26,15 +26,15 @@ public class SysPostQueryService {
 
     private final SysPostViewMapStruct sysPostViewMapStruct;
 
-    private final DataScopeQueryFilter dataScopeQueryFilter;
+    private final RowScopeResolver rowScopeResolver;
 
     public Mono<PageResponse<SysPostView>> index(Long menuId, SysPostQuery query) {
         Criteria baseCriteria = Criteria.where(SysPostQuery.Fields.deleteStatus).is(false);
-        return dataScopeQueryFilter.apply(menuId)
+        return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = baseCriteria;
                     if (!scopeResult.isAll()) {
-                        criteria = criteria.and(DataScopeQueryFilter.createByInCriteria(SysPostQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
+                        criteria = criteria.and(RowScopeResolver.createByInCriteria(SysPostQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
                     }
                     Query qry = Query.query(criteria);
                     Mono<List<SysPostView>> list = r2dbcEntityTemplate.select(SysPostEntity.class).matching(qry).all().collectList().map(sysPostViewMapStruct::toViews);
@@ -45,11 +45,11 @@ public class SysPostQueryService {
 
     public Mono<PageResponse<SysPostView>> recycle(Long menuId, SysPostQuery query) {
         Criteria baseCriteria = Criteria.where(SysPostQuery.Fields.deleteStatus).is(true);
-        return dataScopeQueryFilter.apply(menuId)
+        return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = baseCriteria;
                     if (!scopeResult.isAll()) {
-                        criteria = criteria.and(DataScopeQueryFilter.createByInCriteria(SysPostQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
+                        criteria = criteria.and(RowScopeResolver.createByInCriteria(SysPostQuery.Fields.createBy, scopeResult.getVisibleUsernames()));
                     }
                     Query qry = Query.query(criteria);
                     Mono<List<SysPostView>> list = r2dbcEntityTemplate.select(SysPostEntity.class).matching(qry).all().collectList().map(sysPostViewMapStruct::toViews);

@@ -1,5 +1,6 @@
 package com.springddd.application.service.menu;
 
+import com.springddd.application.service.permissionRow.PermissionRowCommandService;
 import com.springddd.domain.menu.RestoreSysMenuByIdDomainService;
 import com.springddd.infrastructure.cache.util.ReactiveRedisCacheHelper;
 import com.springddd.infrastructure.persistence.entity.SysMenuEntity;
@@ -10,6 +11,7 @@ import org.springframework.data.relational.core.query.Criteria;
 import org.springframework.data.relational.core.query.Query;
 import org.springframework.data.relational.core.query.Update;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -27,7 +29,10 @@ public class RestoreSysMenuByIdDomainServiceImpl implements RestoreSysMenuByIdDo
 
     private final ReactiveRedisCacheHelper reactiveRedisCacheHelper;
 
+    private final PermissionRowCommandService permissionRowCommandService;
+
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public Mono<Void> restoreByIds(List<Long> ids) {
         if (CollectionUtils.isEmpty(ids)) {
             return Mono.empty();
@@ -39,8 +44,10 @@ public class RestoreSysMenuByIdDomainServiceImpl implements RestoreSysMenuByIdDo
                 .flatMap(deletedMenus -> {
                     List<Long> allIds = DeleteSysMenuByIdDomainServiceImpl.collectDescendantIds(deletedMenus, ids);
                     return updateDeleteStatusInBatches(allIds, false)
+                            .then(permissionRowCommandService.cascadeRestoreByMenuIds(allIds))
                             .then(reactiveRedisCacheHelper.deleteCache("user:*:menuWithPermissions"))
-                            .then(reactiveRedisCacheHelper.deleteCache("user:*:menuWithoutPermissions"));
+                            .then(reactiveRedisCacheHelper.deleteCache("user:*:menuWithoutPermissions"))
+                            .then(reactiveRedisCacheHelper.deleteCache("auth:user:detail:*").onErrorResume(e -> Mono.empty()));
                 });
     }
 
