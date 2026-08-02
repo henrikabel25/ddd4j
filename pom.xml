@@ -8,12 +8,12 @@
         <version>3.5.0</version>
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
-    <groupId>com.springddd</groupId>
-    <artifactId>spring-ddd</artifactId>
+    <groupId>com.ddd4j</groupId>
+    <artifactId>ddd4j</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <packaging>pom</packaging>
-    <name>spring-ddd</name>
-    <description>spring-ddd</description>
+    <name>ddd4j</name>
+    <description>ddd4j</description>
     <url/>
     <licenses>
         <license/>
@@ -22,18 +22,18 @@
         <developer/>
     </developers>
     <modules>
-        <module>spring-ddd-domain</module>
-        <module>spring-ddd-infrastructure-persistence</module>
-        <module>spring-ddd-infrastructure-cache</module>
-        <module>spring-ddd-infrastructure-gateway</module>
-        <module>spring-ddd-infrastructure-publisher</module>
-        <module>spring-ddd-application-service</module>
-        <module>spring-ddd-interface-web</module>
-        <module>spring-ddd-interface-provider</module>
-        <module>spring-ddd-interface-subscriber</module>
-        <module>spring-ddd-interface-worker</module>
-        <module>spring-ddd-launcher</module>
-        <module>spring-ddd-tests</module>
+        <module>ddd4j-domain</module>
+        <module>ddd4j-infrastructure-persistence</module>
+        <module>ddd4j-infrastructure-cache</module>
+        <module>ddd4j-infrastructure-gateway</module>
+        <module>ddd4j-infrastructure-publisher</module>
+        <module>ddd4j-application-service</module>
+        <module>ddd4j-interface-web</module>
+        <module>ddd4j-interface-provider</module>
+        <module>ddd4j-interface-subscriber</module>
+        <module>ddd4j-interface-worker</module>
+        <module>ddd4j-launcher</module>
+        <module>ddd4j-tests</module>
     </modules>
     <scm>
         <connection/>
@@ -48,58 +48,58 @@
     <dependencyManagement>
         <dependencies>
             <dependency>
-                <groupId>com.springddd</groupId>
-                <artifactId>spring-ddd-interface-web</artifactId>
+                <groupId>com.ddd4j</groupId>
+                <artifactId>ddd4j-interface-web</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.springddd</groupId>
-                <artifactId>spring-ddd-interface-provider</artifactId>
+                <groupId>com.ddd4j</groupId>
+                <artifactId>ddd4j-interface-provider</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.springddd</groupId>
-                <artifactId>spring-ddd-interface-subscriber</artifactId>
+                <groupId>com.ddd4j</groupId>
+                <artifactId>ddd4j-interface-subscriber</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.springddd</groupId>
-                <artifactId>spring-ddd-interface-worker</artifactId>
+                <groupId>com.ddd4j</groupId>
+                <artifactId>ddd4j-interface-worker</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.springddd</groupId>
-                <artifactId>spring-ddd-application-service</artifactId>
+                <groupId>com.ddd4j</groupId>
+                <artifactId>ddd4j-application-service</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.springddd</groupId>
-                <artifactId>spring-ddd-infrastructure-persistence</artifactId>
+                <groupId>com.ddd4j</groupId>
+                <artifactId>ddd4j-infrastructure-persistence</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.springddd</groupId>
-                <artifactId>spring-ddd-infrastructure-cache</artifactId>
+                <groupId>com.ddd4j</groupId>
+                <artifactId>ddd4j-infrastructure-cache</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.springddd</groupId>
-                <artifactId>spring-ddd-infrastructure-gateway</artifactId>
+                <groupId>com.ddd4j</groupId>
+                <artifactId>ddd4j-infrastructure-gateway</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.springddd</groupId>
-                <artifactId>spring-ddd-infrastructure-publisher</artifactId>
+                <groupId>com.ddd4j</groupId>
+                <artifactId>ddd4j-infrastructure-publisher</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.springddd</groupId>
-                <artifactId>spring-ddd-domain</artifactId>
+                <groupId>com.ddd4j</groupId>
+                <artifactId>ddd4j-domain</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.springddd</groupId>
-                <artifactId>spring-ddd-launcher</artifactId>
+                <groupId>com.ddd4j</groupId>
+                <artifactId>ddd4j-launcher</artifactId>
                 <version>${project.version}</version>
             </dependency>
         </dependencies>
@@ -134,7 +134,7 @@
         <profile>
             <id>dev</id>
             <modules>
-                <module>spring-ddd-launcher</module>
+                <module>ddd4j-launcher</module>
             </modules>
             <properties>
                 <profiles.active>dev</profiles.active>
@@ -147,7 +147,7 @@
         <profile>
             <id>prod</id>
             <modules>
-                <module>spring-ddd-launcher</module>
+                <module>ddd4j-launcher</module>
             </modules>
             <properties>
                 <profiles.active>prod</profiles.active>

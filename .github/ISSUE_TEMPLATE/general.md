@@ -8,20 +8,20 @@ assignees: ''
 ---
 
 <!--
-Thanks for raising a Spring DDD issue. Please take the time to review the following
+Thanks for raising a DDD4J issue. Please take the time to review the following
 categories as some of them do not apply here.
 
 🙅 "Please DO NOT Raise an Issue" Cases
 - Question
 STOP!! Please ask questions about how to use something, or to understand why something isn't
-working as you expect it to, on Stack Overflow using the spring-ddd tag.
+working as you expect it to, on Stack Overflow using the ddd4j tag.
 - Managed Dependency Upgrade
 You DO NOT need to raise an issue for a managed dependency version upgrade as there's a semi-automatic process for checking managed dependencies for new versions before a release. BUT pull requests for upgrades that are more involved than just a version property change are still most welcome.
 - With an Immediate Pull Request
 An issue will be closed as a duplicate of the immediate pull request, so you don't have to raise an issue if you plan to create a pull request immediately.
 
 🐞 Bug report (please don't include this emoji/text, just add your details)
-Please provide details of the problem, including the version of Spring DDD that you
+Please provide details of the problem, including the version of DDD4J that you
 are using. If possible, please provide a test case or sample application that reproduces
 the problem. This makes it much easier for us to diagnose the problem and to verify that
 we have fixed it.
