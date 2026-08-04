@@ -1,8 +1,10 @@
 package com.ddd4j.infrastructure.persistence.r2dbc;
 
 import com.ddd4j.infrastructure.persistence.entity.SysMenuEntity;
+import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 import java.util.Collection;
 
@@ -42,4 +44,11 @@ public interface SysMenuRepository extends ReactiveCrudRepository<SysMenuEntity,
      * Find menus by id set and delete_status.
      */
     Flux<SysMenuEntity> findByIdInAndDeleteStatus(Collection<Long> ids, boolean deleteStatus);
+
+    /**
+     * 行锁读取菜单行（SELECT ... FOR UPDATE）：saveByMenu 乐观锁的互斥段入口，
+     * 同事务内首个语句执行，串行化同一按钮的并发全量保存。
+     */
+    @Query("SELECT id FROM sys_menu WHERE id = :menuId FOR UPDATE")
+    Mono<Long> lockByIdForUpdate(Long menuId);
 }

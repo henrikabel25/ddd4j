@@ -99,6 +99,16 @@ public enum ErrorCode {
     PERMISSION_ROW_MENU_DUPLICATE(1956, "error.permissionRow.menu.duplicate"),
     PERMISSION_ROW_VERSION_CONFLICT(1957, "error.permissionRow.version.conflict"),
 
+    PERMISSION_COLUMN_MENU_ID_NULL(1960, "error.permissionColumn.menuId.null"),
+    PERMISSION_COLUMN_SUBJECT_REQUIRED(1961, "error.permissionColumn.subject.required"),
+    PERMISSION_COLUMN_SUBJECT_DUPLICATE(1962, "error.permissionColumn.subject.duplicate"),
+    PERMISSION_COLUMN_FIELD_RULE_KEY_NULL(1963, "error.permissionColumn.fieldRule.key.null"),
+    PERMISSION_COLUMN_MENU_NOT_BUTTON(1964, "error.permissionColumn.menu.notButton"),
+    PERMISSION_COLUMN_MENU_NOT_FOUND(1965, "error.permissionColumn.menu.notFound"),
+    PERMISSION_COLUMN_NOT_FOUND(1966, "error.permissionColumn.notFound"),
+    PERMISSION_COLUMN_VERSION_CONFLICT(1967, "error.permissionColumn.version.conflict"),
+    PERMISSION_COLUMN_RULE_DUPLICATE(1968, "error.permissionColumn.rule.duplicate"),
+
     ;
 
     private final int code;
