@@ -1,0 +1,20 @@
+package com.ddd4j.application.service.role;
+
+import com.ddd4j.domain.role.*;
+import org.springframework.stereotype.Component;
+
+@Component
+public class SysRoleDomainFactoryImpl implements SysRoleDomainFactory {
+
+    @Override
+    public SysRoleDomain newInstance(RoleId roleId, RoleBasicInfo roleBasicInfo, RoleExtendInfo roleExtendInfo, Long deptId) {
+        SysRoleDomain sysRoleDomain = new SysRoleDomain();
+        sysRoleDomain.setRoleId(roleId);
+        sysRoleDomain.setRoleBasicInfo(roleBasicInfo);
+        sysRoleDomain.setRoleExtendInfo(roleExtendInfo);
+
+        sysRoleDomain.setDeptId(deptId);
+        sysRoleDomain.setDeleteStatus(false);
+        return sysRoleDomain;
+    }
+}

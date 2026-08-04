@@ -1,5 +1,5 @@
 <!--
-Thanks for contributing to Spring DDD. Please review the following notes before
+Thanks for contributing to DDD4J. Please review the following notes before
 submitting a pull request.
 
 Please submit only genuine pull-requests. Do not use this repository as a GitHub
