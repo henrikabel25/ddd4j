@@ -1,7 +1,9 @@
 package com.ddd4j.web;
 
 import com.ddd4j.application.service.permissionColumn.PermissionColumnRuleCommandService;
+import com.ddd4j.application.service.permissionColumn.PermissionColumnPreviewService;
 import com.ddd4j.application.service.permissionColumn.PermissionColumnRuleQueryService;
+import com.ddd4j.application.service.permissionColumn.dto.PermissionColumnPreviewQuery;
 import com.ddd4j.application.service.permissionColumn.dto.PermissionColumnRuleCommand;
 import com.ddd4j.application.service.permissionColumn.dto.PermissionColumnRulePageQuery;
 import com.ddd4j.application.service.permissionColumn.dto.SaveMenuRulesCommand;
@@ -22,9 +24,16 @@ public class PermissionColumnRuleController {
 
     private final PermissionColumnRuleCommandService commandService;
 
+    private final PermissionColumnPreviewService previewService;
+
     @PostMapping("/ruleConsole")
     public Mono<ApiResponse> ruleConsole(@RequestParam("menuId") Long menuId) {
         return ApiResponse.ok(queryService.ruleConsole(menuId));
+    }
+
+    @PostMapping("/preview")
+    public Mono<ApiResponse> preview(@RequestBody @Valid PermissionColumnPreviewQuery query) {
+        return ApiResponse.ok(previewService.preview(query));
     }
 
     @PostMapping("/saveByMenu")
