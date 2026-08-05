@@ -1,5 +1,6 @@
 package com.ddd4j.application.service.user;
 
+import com.ddd4j.application.service.permissionColumn.ColumnScopeWriteGuard;
 import com.ddd4j.application.service.user.dto.SysUserCommand;
 import com.ddd4j.domain.user.*;
 import lombok.RequiredArgsConstructor;
@@ -25,40 +26,55 @@ public class SysUserCommandService {
 
     private final RestoreSysUserByIdDomainService restoreSysUserByIdDomainService;
 
+    private final ColumnScopeWriteGuard columnScopeWriteGuard;
+
     public Mono<Long> createUser(SysUserCommand command) {
-        Account account = new Account();
-        account.setUsername(new Username(command.getUsername()));
-        account.setPassword(new Password(passwordEncoder.encode(command.getPassword())));
-        account.setPhone(command.getPhone());
-        account.setEmail(command.getEmail());
-        account.setLockStatus(command.getLockStatus());
+        return createUser(command, null, null);
+    }
 
-        ExtendInfo extendInfo = new ExtendInfo();
-        extendInfo.setAvatar(command.getAvatar());
-        extendInfo.setSex(command.getSex());
+    public Mono<Long> createUser(SysUserCommand command, Long menuId, String apiPath) {
+        return columnScopeWriteGuard.stripForCreate(menuId, apiPath, command)
+                .then(Mono.defer(() -> {
+                    Account account = new Account();
+                    account.setUsername(new Username(command.getUsername()));
+                    account.setPassword(new Password(passwordEncoder.encode(command.getPassword())));
+                    account.setPhone(command.getPhone());
+                    account.setEmail(command.getEmail());
+                    account.setLockStatus(command.getLockStatus());
 
-        SysUserDomain sysUserDomain = sysUserDomainFactory.newInstance(account, extendInfo, command.getDeptId());
-        sysUserDomain.create();
+                    ExtendInfo extendInfo = new ExtendInfo();
+                    extendInfo.setAvatar(command.getAvatar());
+                    extendInfo.setSex(command.getSex());
 
-        return sysUserDomainRepository.save(sysUserDomain);
+                    SysUserDomain sysUserDomain = sysUserDomainFactory.newInstance(account, extendInfo, command.getDeptId());
+                    sysUserDomain.create();
+
+                    return sysUserDomainRepository.save(sysUserDomain);
+                }));
     }
 
     public Mono<Void> updateUser(SysUserCommand command) {
-        return sysUserDomainRepository.load(new UserId(command.getId())).flatMap(domain -> {
-            Account account = new Account();
-            account.setUsername(new Username(command.getUsername()));
-            account.setPassword(new Password(passwordEncoder.encode(domain.getAccount().getPassword().value())));
-            account.setEmail(command.getEmail());
-            account.setPhone(command.getPhone());
-            account.setLockStatus(command.getLockStatus());
+        return updateUser(command, null, null);
+    }
 
-            ExtendInfo extendInfo = new ExtendInfo();
-            extendInfo.setAvatar(command.getAvatar());
-            extendInfo.setSex(command.getSex());
+    public Mono<Void> updateUser(SysUserCommand command, Long menuId, String apiPath) {
+        return sysUserDomainRepository.load(new UserId(command.getId())).flatMap(domain ->
+                columnScopeWriteGuard.backfillForUpdate(menuId, apiPath, command, domain)
+                        .then(Mono.defer(() -> {
+                            Account account = new Account();
+                            account.setUsername(new Username(command.getUsername()));
+                            account.setPassword(new Password(passwordEncoder.encode(domain.getAccount().getPassword().value())));
+                            account.setEmail(command.getEmail());
+                            account.setPhone(command.getPhone());
+                            account.setLockStatus(command.getLockStatus());
 
-            domain.updateUser(account, extendInfo, command.getDeptId());
-            return sysUserDomainRepository.save(domain);
-        }).then();
+                            ExtendInfo extendInfo = new ExtendInfo();
+                            extendInfo.setAvatar(command.getAvatar());
+                            extendInfo.setSex(command.getSex());
+
+                            domain.updateUser(account, extendInfo, command.getDeptId());
+                            return sysUserDomainRepository.save(domain);
+                        }))).then();
     }
 
     public Mono<Void> wipe(List<Long> ids) {

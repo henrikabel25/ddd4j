@@ -33,13 +33,15 @@ public class GenProjectInfoController {
     }
 
     @PostMapping("/create")
-    public Mono<ApiResponse> create(@RequestBody GenProjectInfoCommand command) {
-        return ApiResponse.ok(genProjectInfoCommandService.create(command));
+    public Mono<ApiResponse> create(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+                                    @RequestBody GenProjectInfoCommand command) {
+        return ApiResponse.ok(genProjectInfoCommandService.create(command, menuId, "/gen/projectInfo/create"));
     }
 
     @PutMapping("/update")
-    public Mono<ApiResponse> update(@RequestBody GenProjectInfoCommand command) {
-        return ApiResponse.ok(genProjectInfoCommandService.update(command));
+    public Mono<ApiResponse> update(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+                                    @RequestBody GenProjectInfoCommand command) {
+        return ApiResponse.ok(genProjectInfoCommandService.update(command, menuId, "/gen/projectInfo/update"));
     }
 
     @PostMapping("/delete")

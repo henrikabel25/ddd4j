@@ -43,13 +43,15 @@ public class SysPostController {
     }
 
     @PostMapping("/create")
-    public Mono<ApiResponse> create(@RequestBody SysPostCommand command) {
-        return ApiResponse.ok(sysPostCommandService.create(command));
+    public Mono<ApiResponse> create(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+                                    @RequestBody SysPostCommand command) {
+        return ApiResponse.ok(sysPostCommandService.create(command, menuId, "/sys/post/create"));
     }
 
     @PutMapping("/update")
-    public Mono<ApiResponse> update(@RequestBody SysPostCommand command) {
-        return ApiResponse.ok(sysPostCommandService.update(command));
+    public Mono<ApiResponse> update(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+                                    @RequestBody SysPostCommand command) {
+        return ApiResponse.ok(sysPostCommandService.update(command, menuId, "/sys/post/update"));
     }
 
     @PostMapping("/delete")

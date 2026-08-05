@@ -1,6 +1,7 @@
 package com.ddd4j.application.service.menu;
 
 import com.ddd4j.application.service.menu.dto.SysMenuCommand;
+import com.ddd4j.application.service.permissionColumn.ColumnScopeWriteGuard;
 import com.ddd4j.domain.menu.*;
 import com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper;
 import com.ddd4j.infrastructure.persistence.entity.SysMenuEntity;
@@ -34,9 +35,17 @@ public class SysMenuCommandService {
 
     private final ReactiveRedisCacheHelper reactiveRedisCacheHelper;
 
+    private final ColumnScopeWriteGuard columnScopeWriteGuard;
+
     @Transactional(rollbackFor = Exception.class)
     public Mono<Long> create(SysMenuCommand command) {
-        return computeParentInfo(command.getParentId())
+        return create(command, null, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Mono<Long> create(SysMenuCommand command, Long menuId, String apiPath) {
+        return columnScopeWriteGuard.stripForCreate(menuId, apiPath, command)
+                .then(Mono.defer(() -> computeParentInfo(command.getParentId())
                 .flatMap(parentInfo -> {
                     Catalog catalog = new Catalog(command.getRedirect());
                     Menu menu = new Menu(command.getPath(), command.getComponent(), command.getAffixTab(), command.getNoBasicLayout(), command.getEmbedded());
@@ -69,12 +78,19 @@ public class SysMenuCommandService {
                                     .then(reactiveRedisCacheHelper.deleteCache("user:*:menuWithoutPermissions"))
                                     .then(reactiveRedisCacheHelper.deleteCache("auth:user:detail:*").onErrorResume(e -> Mono.empty()))
                                     .subscribe());
-                });
+                })));
     }
 
     @Transactional(rollbackFor = Exception.class)
     public Mono<Void> update(SysMenuCommand command) {
-        return sysMenuDomainRepository.load(new MenuId(command.getId())).flatMap(domain -> {
+        return update(command, null, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Mono<Void> update(SysMenuCommand command, Long menuId, String apiPath) {
+        return sysMenuDomainRepository.load(new MenuId(command.getId())).flatMap(domain ->
+                columnScopeWriteGuard.backfillForUpdate(menuId, apiPath, command, domain)
+                        .then(Mono.defer(() -> {
             Long oldParentId = domain.getParentId() != null ? domain.getParentId().value() : null;
             Long newParentId = command.getParentId();
             boolean parentChanged = !java.util.Objects.equals(oldParentId, newParentId);
@@ -144,7 +160,7 @@ public class SysMenuCommandService {
                                             .subscribe());
                         }
                     });
-        }).then();
+                        }))).then();
     }
 
     public Mono<Void> delete(List<Long> ids) {

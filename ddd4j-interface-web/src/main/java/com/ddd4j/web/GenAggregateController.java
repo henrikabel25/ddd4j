@@ -28,13 +28,15 @@ public class GenAggregateController {
     }
 
     @PostMapping("/create")
-    public Mono<ApiResponse> create(@RequestBody GenAggregateCommand command) {
-        return ApiResponse.ok(commandService.create(command));
+    public Mono<ApiResponse> create(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+                                    @RequestBody GenAggregateCommand command) {
+        return ApiResponse.ok(commandService.create(command, menuId, "/gen/aggregate/create"));
     }
 
     @PutMapping("/update")
-    public Mono<ApiResponse> update(@RequestBody GenAggregateCommand command) {
-        return ApiResponse.ok(commandService.update(command));
+    public Mono<ApiResponse> update(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+                                    @RequestBody GenAggregateCommand command) {
+        return ApiResponse.ok(commandService.update(command, menuId, "/gen/aggregate/update"));
     }
 
     @DeleteMapping("/wipe")

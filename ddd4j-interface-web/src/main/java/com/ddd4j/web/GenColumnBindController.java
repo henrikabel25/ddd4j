@@ -34,13 +34,15 @@ public class GenColumnBindController {
     }
 
     @PostMapping("/create")
-    public Mono<ApiResponse> create(@RequestBody GenColumnBindCommand command) {
-        return ApiResponse.ok(commandService.create(command));
+    public Mono<ApiResponse> create(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+                                    @RequestBody GenColumnBindCommand command) {
+        return ApiResponse.ok(commandService.create(command, menuId, "/gen/column/bind/create"));
     }
 
     @PutMapping("/update")
-    public Mono<ApiResponse> update(@RequestBody GenColumnBindCommand command) {
-        return ApiResponse.ok(commandService.update(command));
+    public Mono<ApiResponse> update(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+                                    @RequestBody GenColumnBindCommand command) {
+        return ApiResponse.ok(commandService.update(command, menuId, "/gen/column/bind/update"));
     }
 
     @PostMapping("/delete")

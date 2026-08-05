@@ -27,6 +27,7 @@ class SysPostCommandServiceTest {
     private com.ddd4j.domain.post.WipeSysPostByIdsDomainService wipeSysPostByIdsDomainService;
     private com.ddd4j.domain.post.DeleteSysPostByIdsDomainService deleteSysPostByIdsDomainService;
     private com.ddd4j.domain.post.RestoreSysPostByIdsDomainService restoreSysPostByIdsDomainService;
+    private com.ddd4j.application.service.permissionColumn.ColumnScopeWriteGuard columnScopeWriteGuard;
 
     private SysPostCommandService service;
 
@@ -51,7 +52,8 @@ class SysPostCommandServiceTest {
         wipeSysPostByIdsDomainService = Mockito.mock(com.ddd4j.domain.post.WipeSysPostByIdsDomainService.class, defaultAnswer());
         deleteSysPostByIdsDomainService = Mockito.mock(com.ddd4j.domain.post.DeleteSysPostByIdsDomainService.class, defaultAnswer());
         restoreSysPostByIdsDomainService = Mockito.mock(com.ddd4j.domain.post.RestoreSysPostByIdsDomainService.class, defaultAnswer());
-        service = new SysPostCommandService(sysPostDomainRepository, sysPostDomainFactory, wipeSysPostByIdsDomainService, deleteSysPostByIdsDomainService, restoreSysPostByIdsDomainService);
+        columnScopeWriteGuard = Mockito.mock(com.ddd4j.application.service.permissionColumn.ColumnScopeWriteGuard.class, defaultAnswer());
+        service = new SysPostCommandService(sysPostDomainRepository, sysPostDomainFactory, wipeSysPostByIdsDomainService, deleteSysPostByIdsDomainService, restoreSysPostByIdsDomainService, columnScopeWriteGuard);
     }
 
     @Test

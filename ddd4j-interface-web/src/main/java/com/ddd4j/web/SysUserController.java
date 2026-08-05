@@ -34,13 +34,15 @@ public class SysUserController {
     }
 
     @PostMapping("/create")
-    public Mono<ApiResponse> create(@RequestBody SysUserCommand command) {
-        return ApiResponse.ok(sysUserCommandService.createUser(command));
+    public Mono<ApiResponse> create(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+                                    @RequestBody SysUserCommand command) {
+        return ApiResponse.ok(sysUserCommandService.createUser(command, menuId, "/sys/user/create"));
     }
 
     @PutMapping("/update")
-    public Mono<ApiResponse> update(@RequestBody SysUserCommand command) {
-        return ApiResponse.ok(sysUserCommandService.updateUser(command));
+    public Mono<ApiResponse> update(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+                                    @RequestBody SysUserCommand command) {
+        return ApiResponse.ok(sysUserCommandService.updateUser(command, menuId, "/sys/user/update"));
     }
 
     @PostMapping("/delete")

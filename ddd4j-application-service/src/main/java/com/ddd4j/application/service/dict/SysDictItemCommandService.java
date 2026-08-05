@@ -1,5 +1,6 @@
 package com.ddd4j.application.service.dict;
 
+import com.ddd4j.application.service.permissionColumn.ColumnScopeWriteGuard;
 import com.ddd4j.application.service.dict.dto.SysDictItemCommand;
 import com.ddd4j.domain.dict.*;
 import lombok.RequiredArgsConstructor;
@@ -22,25 +23,40 @@ public class SysDictItemCommandService {
 
     private final RestoreSysDictItemByIdDomainService restoreSysDictItemByIdDomainService;
 
+    private final ColumnScopeWriteGuard columnScopeWriteGuard;
+
     public Mono<Long> create(SysDictItemCommand command) {
-        DictItemBasicInfo basicInfo = new DictItemBasicInfo(command.getItemLabel(), command.getItemValue());
-        DictItemExtendInfo extendInfo = new DictItemExtendInfo(command.getSortOrder(), command.getItemStatus());
+        return create(command, null, null);
+    }
 
-        SysDictItemDomain domain = sysDictItemDomainFactory.newInstance(new DictId(command.getDictId()), basicInfo, extendInfo);
-        domain.create();
+    public Mono<Long> create(SysDictItemCommand command, Long menuId, String apiPath) {
+        return columnScopeWriteGuard.stripForCreate(menuId, apiPath, command)
+                .then(Mono.defer(() -> {
+                    DictItemBasicInfo basicInfo = new DictItemBasicInfo(command.getItemLabel(), command.getItemValue());
+                    DictItemExtendInfo extendInfo = new DictItemExtendInfo(command.getSortOrder(), command.getItemStatus());
 
-        return sysDictItemDomainRepository.save(domain);
+                    SysDictItemDomain domain = sysDictItemDomainFactory.newInstance(new DictId(command.getDictId()), basicInfo, extendInfo);
+                    domain.create();
+
+                    return sysDictItemDomainRepository.save(domain);
+                }));
     }
 
     public Mono<Void> update(SysDictItemCommand command) {
-        return sysDictItemDomainRepository.load(new DictItemId(command.getId())).flatMap(domain -> {
-            DictItemBasicInfo basicInfo = new DictItemBasicInfo(command.getItemLabel(), command.getItemValue());
-            DictItemExtendInfo extendInfo = new DictItemExtendInfo(command.getSortOrder(), command.getItemStatus());
+        return update(command, null, null);
+    }
 
-            domain.update(basicInfo, extendInfo);
+    public Mono<Void> update(SysDictItemCommand command, Long menuId, String apiPath) {
+        return sysDictItemDomainRepository.load(new DictItemId(command.getId())).flatMap(domain ->
+                columnScopeWriteGuard.backfillForUpdate(menuId, apiPath, command, domain)
+                        .then(Mono.defer(() -> {
+                            DictItemBasicInfo basicInfo = new DictItemBasicInfo(command.getItemLabel(), command.getItemValue());
+                            DictItemExtendInfo extendInfo = new DictItemExtendInfo(command.getSortOrder(), command.getItemStatus());
 
-            return sysDictItemDomainRepository.save(domain);
-        }).then();
+                            domain.update(basicInfo, extendInfo);
+
+                            return sysDictItemDomainRepository.save(domain);
+                        }))).then();
     }
 
     public Mono<Void> delete(List<Long> ids) {

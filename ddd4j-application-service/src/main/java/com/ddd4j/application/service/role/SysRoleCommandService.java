@@ -1,5 +1,6 @@
 package com.ddd4j.application.service.role;
 
+import com.ddd4j.application.service.permissionColumn.ColumnScopeWriteGuard;
 import com.ddd4j.application.service.role.dto.SysRoleCommand;
 import com.ddd4j.domain.role.*;
 import lombok.RequiredArgsConstructor;
@@ -22,27 +23,41 @@ public class SysRoleCommandService {
 
     private final RestoreSysRoleByIdDomainService restoreSysRoleByIdDomainService;
 
+    private final ColumnScopeWriteGuard columnScopeWriteGuard;
+
     public Mono<Long> createRole(SysRoleCommand command) {
-        RoleBasicInfo roleBasicInfo = new RoleBasicInfo(command.getRoleName(), command.getRoleCode(), command.getOwnerStatus());
+        return createRole(command, null, null);
+    }
 
-        RoleExtendInfo roleExtendInfo = new RoleExtendInfo(command.getRoleDesc(), command.getRoleStatus());
+    public Mono<Long> createRole(SysRoleCommand command, Long menuId, String apiPath) {
+        return columnScopeWriteGuard.stripForCreate(menuId, apiPath, command)
+                .then(Mono.defer(() -> {
+                    RoleBasicInfo roleBasicInfo = new RoleBasicInfo(command.getRoleName(), command.getRoleCode(), command.getOwnerStatus());
 
-        SysRoleDomain domain = sysRoleDomainFactory.newInstance(new RoleId(command.getId()), roleBasicInfo, roleExtendInfo, command.getDeptId());
-        domain.create();
+                    RoleExtendInfo roleExtendInfo = new RoleExtendInfo(command.getRoleDesc(), command.getRoleStatus());
 
-        return sysRoleDomainRepository.save(domain);
+                    SysRoleDomain domain = sysRoleDomainFactory.newInstance(new RoleId(command.getId()), roleBasicInfo, roleExtendInfo, command.getDeptId());
+                    domain.create();
+
+                    return sysRoleDomainRepository.save(domain);
+                }));
     }
 
     public Mono<Void> updateRole(SysRoleCommand command) {
-        return sysRoleDomainRepository.load(new RoleId(command.getId())).flatMap(domain -> {
+        return updateRole(command, null, null);
+    }
 
-            RoleBasicInfo roleBasicInfo = new RoleBasicInfo(command.getRoleName(), command.getRoleCode(), command.getOwnerStatus());
+    public Mono<Void> updateRole(SysRoleCommand command, Long menuId, String apiPath) {
+        return sysRoleDomainRepository.load(new RoleId(command.getId())).flatMap(domain ->
+                columnScopeWriteGuard.backfillForUpdate(menuId, apiPath, command, domain)
+                        .then(Mono.defer(() -> {
+                            RoleBasicInfo roleBasicInfo = new RoleBasicInfo(command.getRoleName(), command.getRoleCode(), command.getOwnerStatus());
 
-            RoleExtendInfo roleExtendInfo = new RoleExtendInfo(command.getRoleDesc(), command.getRoleStatus());
+                            RoleExtendInfo roleExtendInfo = new RoleExtendInfo(command.getRoleDesc(), command.getRoleStatus());
 
-            domain.updateRole(roleBasicInfo, roleExtendInfo, command.getDeptId());
-            return sysRoleDomainRepository.save(domain);
-        }).then();
+                            domain.updateRole(roleBasicInfo, roleExtendInfo, command.getDeptId());
+                            return sysRoleDomainRepository.save(domain);
+                        }))).then();
     }
 
     public Mono<Void> deleteRole(List<Long> ids) {
