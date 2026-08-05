@@ -1,5 +1,7 @@
 package com.ddd4j.application.service.menu;
 
+import com.ddd4j.application.service.permissionColumn.ColumnResponseFilter;
+import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -52,11 +54,13 @@ public class SysMenuQueryService {
 
     private final RowScopeResolver rowScopeResolver;
 
+    private final ColumnResponseFilter columnResponseFilter;
+
     /* ==========================================================
      * Flat / paginated listing (no tree building)
      * ========================================================== */
 
-    public Mono<PageResponse<SysMenuView>> index(Long menuId, SysMenuQuery query) {
+    public Mono<ColumnScopedPageResponse> index(Long menuId, SysMenuQuery query) {
         Criteria baseCriteria = Criteria.where(SysMenuQuery.Fields.deleteStatus).is(false);
         return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
@@ -69,7 +73,8 @@ public class SysMenuQueryService {
                             .map(sysMenuViewMapStruct::toViewList);
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(criteria), SysMenuEntity.class);
                     return Mono.zip(list, count).map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), 0, 0));
-                });
+                })
+                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/sys/menu/index", page));
     }
 
     public Mono<SysMenuView> queryByMenuId(Long menuId) {
@@ -157,7 +162,7 @@ public class SysMenuQueryService {
      * Recycle bin: show deleted nodes together with their live ancestors.
      * ========================================================== */
 
-    public Mono<PageResponse<SysMenuView>> recycle(Long menuId, SysMenuQuery query) {
+    public Mono<ColumnScopedPageResponse> recycle(Long menuId, SysMenuQuery query) {
         Criteria baseCriteria = Criteria.where(SysMenuQuery.Fields.deleteStatus).is(true);
         return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
@@ -170,7 +175,8 @@ public class SysMenuQueryService {
                             .map(sysMenuViewMapStruct::toViewList);
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(criteria), SysMenuEntity.class);
                     return Mono.zip(list, count).map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), 0, 0));
-                });
+                })
+                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/sys/menu/recycle", page));
     }
 
     /* ==========================================================

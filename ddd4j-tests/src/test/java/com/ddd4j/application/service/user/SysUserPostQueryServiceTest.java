@@ -1,9 +1,12 @@
 package com.ddd4j.application.service.user;
 
+import com.ddd4j.application.service.permissionColumn.ColumnResponseFilter;
+import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
 import com.ddd4j.application.service.user.dto.SysUserPostPageQuery;
 import com.ddd4j.application.service.user.dto.SysUserPostView;
 import com.ddd4j.application.service.user.dto.SysUserPostViewMapStruct;
+import com.ddd4j.domain.util.PageResponse;
 import com.ddd4j.infrastructure.persistence.entity.SysUserPostEntity;
 import com.ddd4j.infrastructure.persistence.r2dbc.SysUserPostRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,6 +19,7 @@ import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -27,6 +31,7 @@ class SysUserPostQueryServiceTest {
     private SysUserPostViewMapStruct sysUserPostViewMapStruct;
     private R2dbcEntityTemplate r2dbcEntityTemplate;
     private RowScopeResolver rowScopeResolver;
+    private ColumnResponseFilter columnResponseFilter;
     private SysUserPostQueryService service;
 
     @BeforeEach
@@ -35,7 +40,13 @@ class SysUserPostQueryServiceTest {
         sysUserPostViewMapStruct = Mockito.mock(SysUserPostViewMapStruct.class);
         r2dbcEntityTemplate = Mockito.mock(R2dbcEntityTemplate.class, Mockito.RETURNS_DEEP_STUBS);
         rowScopeResolver = Mockito.mock(RowScopeResolver.class);
-        service = new SysUserPostQueryService(sysUserPostRepository, sysUserPostViewMapStruct, r2dbcEntityTemplate, rowScopeResolver);
+        columnResponseFilter = Mockito.mock(ColumnResponseFilter.class);
+        Mockito.when(columnResponseFilter.filterPage(any(), any(), any())).thenAnswer(invocation -> {
+            PageResponse<?> page = invocation.getArgument(2);
+            return Mono.just(new ColumnScopedPageResponse(page.getItems(), page.getTotal(), page.getPageNum(), page.getPageSize(),
+                    true, Set.of(), Map.of()));
+        });
+        service = new SysUserPostQueryService(sysUserPostRepository, sysUserPostViewMapStruct, r2dbcEntityTemplate, rowScopeResolver, columnResponseFilter);
     }
 
     @Test

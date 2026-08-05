@@ -1,5 +1,7 @@
 package com.ddd4j.application.service.dict;
 
+import com.ddd4j.application.service.permissionColumn.ColumnResponseFilter;
+import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
 import com.ddd4j.application.service.dict.dto.*;
 import com.ddd4j.domain.util.PageResponse;
@@ -24,7 +26,9 @@ public class SysDictItemQueryService {
 
     private final RowScopeResolver rowScopeResolver;
 
-    public Mono<PageResponse<SysDictItemView>> index(Long menuId, SysDictItemPageQuery query) {
+    private final ColumnResponseFilter columnResponseFilter;
+
+    public Mono<ColumnScopedPageResponse> index(Long menuId, SysDictItemPageQuery query) {
         return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria
@@ -41,10 +45,11 @@ public class SysDictItemQueryService {
                     Mono<List<SysDictItemView>> list = r2dbcEntityTemplate.select(SysDictItemEntity.class).matching(qry).all().collectList().map(sysDictItemViewMapStruct::toViews);
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(criteria), SysDictItemEntity.class);
                     return Mono.zip(list, count).map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), query.getPageNum(), query.getPageSize()));
-                });
+                })
+                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/sys/dict/item/index", page));
     }
 
-    public Mono<PageResponse<SysDictItemView>> recycle(Long menuId, SysDictItemPageQuery query) {
+    public Mono<ColumnScopedPageResponse> recycle(Long menuId, SysDictItemPageQuery query) {
         return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria
@@ -61,7 +66,8 @@ public class SysDictItemQueryService {
                     Mono<List<SysDictItemView>> list = r2dbcEntityTemplate.select(SysDictItemEntity.class).matching(qry).all().collectList().map(sysDictItemViewMapStruct::toViews);
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(criteria), SysDictItemEntity.class);
                     return Mono.zip(list, count).map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), query.getPageNum(), query.getPageSize()));
-                });
+                })
+                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/sys/dict/item/recycle", page));
     }
 
     public Mono<SysDictItemView> queryItemLabelByItemValueAndDictId(Long dictId, Integer itemValue) {

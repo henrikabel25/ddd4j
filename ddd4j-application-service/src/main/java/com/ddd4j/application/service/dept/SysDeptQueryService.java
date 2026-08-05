@@ -1,5 +1,7 @@
 package com.ddd4j.application.service.dept;
 
+import com.ddd4j.application.service.permissionColumn.ColumnResponseFilter;
+import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
 import com.ddd4j.application.service.dept.dto.SysDeptQuery;
 import com.ddd4j.application.service.dept.dto.SysDeptView;
@@ -27,7 +29,9 @@ public class SysDeptQueryService {
 
     private final RowScopeResolver rowScopeResolver;
 
-    public Mono<PageResponse<SysDeptView>> index(Long menuId, SysDeptQuery query) {
+    private final ColumnResponseFilter columnResponseFilter;
+
+    public Mono<ColumnScopedPageResponse> index(Long menuId, SysDeptQuery query) {
         Criteria baseCriteria = Criteria.where(SysDeptQuery.Fields.deleteStatus).is(false);
         return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
@@ -39,10 +43,11 @@ public class SysDeptQueryService {
                     Mono<List<SysDeptView>> list = r2dbcEntityTemplate.select(SysDeptEntity.class).matching(qry).all().collectList().map(sysDeptViewMapStruct::toViews);
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(criteria), SysDeptEntity.class);
                     return Mono.zip(list, count).map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), 0, 0));
-                });
+                })
+                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/sys/dept/index", page));
     }
 
-    public Mono<PageResponse<SysDeptView>> recycle(Long menuId, SysDeptQuery query) {
+    public Mono<ColumnScopedPageResponse> recycle(Long menuId, SysDeptQuery query) {
         Criteria baseCriteria = Criteria.where(SysDeptQuery.Fields.deleteStatus).is(true);
         return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
@@ -54,7 +59,8 @@ public class SysDeptQueryService {
                     Mono<List<SysDeptView>> list = r2dbcEntityTemplate.select(SysDeptEntity.class).matching(qry).all().collectList().map(sysDeptViewMapStruct::toViews);
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(criteria), SysDeptEntity.class);
                     return Mono.zip(list, count).map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), 0, 0));
-                });
+                })
+                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/sys/dept/recycle", page));
     }
 
     public Mono<List<SysDeptView>> deptTree() {

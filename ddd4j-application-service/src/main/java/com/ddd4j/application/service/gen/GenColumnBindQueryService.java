@@ -1,5 +1,7 @@
 package com.ddd4j.application.service.gen;
 
+import com.ddd4j.application.service.permissionColumn.ColumnResponseFilter;
+import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
 import com.ddd4j.application.service.gen.dto.GenColumnBindPageQuery;
 import com.ddd4j.application.service.gen.dto.GenColumnBindView;
@@ -26,7 +28,9 @@ public class GenColumnBindQueryService {
 
     private final RowScopeResolver rowScopeResolver;
 
-    public Mono<PageResponse<GenColumnBindView>> index(Long menuId, GenColumnBindPageQuery query) {
+    private final ColumnResponseFilter columnResponseFilter;
+
+    public Mono<ColumnScopedPageResponse> index(Long menuId, GenColumnBindPageQuery query) {
         return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria.where(GenColumnBindPageQuery.Fields.deleteStatus).is(false);
@@ -42,10 +46,11 @@ public class GenColumnBindQueryService {
                     Mono<List<GenColumnBindView>> list = r2dbcEntityTemplate.select(GenColumnBindEntity.class).matching(qry).all().collectList().map(genColumnBindViewMapStruct::toViews);
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(criteria), GenColumnBindEntity.class);
                     return Mono.zip(list, count).map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), query.getPageNum(), query.getPageSize()));
-                });
+                })
+                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/gen/column/bind/index", page));
     }
 
-    public Mono<PageResponse<GenColumnBindView>> recycle(Long menuId, GenColumnBindPageQuery query) {
+    public Mono<ColumnScopedPageResponse> recycle(Long menuId, GenColumnBindPageQuery query) {
         return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria.where(GenColumnBindPageQuery.Fields.deleteStatus).is(true);
@@ -58,7 +63,8 @@ public class GenColumnBindQueryService {
                     Mono<List<GenColumnBindView>> list = r2dbcEntityTemplate.select(GenColumnBindEntity.class).matching(qry).all().collectList().map(genColumnBindViewMapStruct::toViews);
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(criteria), GenColumnBindEntity.class);
                     return Mono.zip(list, count).map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), query.getPageNum(), query.getPageSize()));
-                });
+                })
+                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/gen/column/bind/recycle", page));
     }
 
     public Mono<GenColumnBindView> queryByColumnType(String columnType) {

@@ -1,9 +1,12 @@
 package com.ddd4j.application.service.post;
 
+import com.ddd4j.application.service.permissionColumn.ColumnResponseFilter;
+import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
 import com.ddd4j.application.service.post.dto.SysPostQuery;
 import com.ddd4j.application.service.post.dto.SysPostView;
 import com.ddd4j.application.service.post.dto.SysPostViewMapStruct;
+import com.ddd4j.domain.util.PageResponse;
 import com.ddd4j.infrastructure.persistence.entity.SysPostEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,6 +18,7 @@ import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -25,6 +29,7 @@ class SysPostQueryServiceTest {
     private R2dbcEntityTemplate r2dbcEntityTemplate;
     private SysPostViewMapStruct sysPostViewMapStruct;
     private RowScopeResolver rowScopeResolver;
+    private ColumnResponseFilter columnResponseFilter;
     private SysPostQueryService service;
 
     @BeforeEach
@@ -32,7 +37,13 @@ class SysPostQueryServiceTest {
         r2dbcEntityTemplate = Mockito.mock(R2dbcEntityTemplate.class, Mockito.RETURNS_DEEP_STUBS);
         sysPostViewMapStruct = Mockito.mock(SysPostViewMapStruct.class);
         rowScopeResolver = Mockito.mock(RowScopeResolver.class);
-        service = new SysPostQueryService(r2dbcEntityTemplate, sysPostViewMapStruct, rowScopeResolver);
+        columnResponseFilter = Mockito.mock(ColumnResponseFilter.class);
+        Mockito.when(columnResponseFilter.filterPage(any(), any(), any())).thenAnswer(invocation -> {
+            PageResponse<?> page = invocation.getArgument(2);
+            return Mono.just(new ColumnScopedPageResponse(page.getItems(), page.getTotal(), page.getPageNum(), page.getPageSize(),
+                    true, Set.of(), Map.of()));
+        });
+        service = new SysPostQueryService(r2dbcEntityTemplate, sysPostViewMapStruct, rowScopeResolver, columnResponseFilter);
     }
 
     @Test

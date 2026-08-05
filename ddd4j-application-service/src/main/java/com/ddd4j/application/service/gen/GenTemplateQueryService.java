@@ -1,5 +1,7 @@
 package com.ddd4j.application.service.gen;
 
+import com.ddd4j.application.service.permissionColumn.ColumnResponseFilter;
+import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
 import com.ddd4j.application.service.gen.dto.GenTemplatePageQuery;
 import com.ddd4j.application.service.gen.dto.GenTemplateQuery;
@@ -27,7 +29,9 @@ public class GenTemplateQueryService {
 
     private final RowScopeResolver rowScopeResolver;
 
-    public Mono<PageResponse<GenTemplateView>> index(Long menuId, GenTemplatePageQuery query) {
+    private final ColumnResponseFilter columnResponseFilter;
+
+    public Mono<ColumnScopedPageResponse> index(Long menuId, GenTemplatePageQuery query) {
         return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria.where(GenTemplateQuery.Fields.deleteStatus).is(false);
@@ -43,10 +47,11 @@ public class GenTemplateQueryService {
                     Mono<List<GenTemplateView>> list = r2dbcEntityTemplate.select(GenTemplateEntity.class).matching(qry).all().collectList().map(genTemplateViewMapStruct::toViews);
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(criteria), GenTemplateEntity.class);
                     return Mono.zip(list, count).map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), query.getPageNum(), query.getPageSize()));
-                });
+                })
+                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/gen/template/index", page));
     }
 
-    public Mono<PageResponse<GenTemplateView>> recycle(Long menuId, GenTemplatePageQuery query) {
+    public Mono<ColumnScopedPageResponse> recycle(Long menuId, GenTemplatePageQuery query) {
         return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria.where(GenTemplateQuery.Fields.deleteStatus).is(true);
@@ -59,7 +64,8 @@ public class GenTemplateQueryService {
                     Mono<List<GenTemplateView>> list = r2dbcEntityTemplate.select(GenTemplateEntity.class).matching(qry).all().collectList().map(genTemplateViewMapStruct::toViews);
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(criteria), GenTemplateEntity.class);
                     return Mono.zip(list, count).map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), query.getPageNum(), query.getPageSize()));
-                });
+                })
+                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/gen/template/recycle", page));
     }
 
     public Mono<List<GenTemplateView>> queryAllTemplate() {

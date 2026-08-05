@@ -1,6 +1,8 @@
 package com.ddd4j.application.service.role;
 
 
+import com.ddd4j.application.service.permissionColumn.ColumnResponseFilter;
+import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
 import com.ddd4j.application.service.role.dto.SysRolePageQuery;
 import com.ddd4j.application.service.role.dto.SysRoleQuery;
@@ -31,7 +33,9 @@ public class SysRoleQueryService {
 
     private final RowScopeResolver rowScopeResolver;
 
-    public Mono<PageResponse<SysRoleView>> index(Long menuId, SysRolePageQuery query) {
+    private final ColumnResponseFilter columnResponseFilter;
+
+    public Mono<ColumnScopedPageResponse> index(Long menuId, SysRolePageQuery query) {
         Criteria criteria = Criteria.where(SysRoleQuery.Fields.deleteStatus).is(false);
         if (!ObjectUtils.isEmpty(query.getRoleName())) {
             criteria = criteria.and(SysRoleQuery.Fields.roleName).like("%" + query.getRoleName() + "%");
@@ -54,10 +58,11 @@ public class SysRoleQueryService {
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(finalCriteria), SysRoleEntity.class);
                     return Mono.zip(list, count)
                             .map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), query.getPageNum(), query.getPageSize()));
-                });
+                })
+                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/sys/role/index", page));
     }
 
-    public Mono<PageResponse<SysRoleView>> recycle(Long menuId, SysRolePageQuery query) {
+    public Mono<ColumnScopedPageResponse> recycle(Long menuId, SysRolePageQuery query) {
         Criteria baseCriteria = Criteria.where(SysRoleQuery.Fields.deleteStatus).is(true);
         return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
@@ -73,7 +78,8 @@ public class SysRoleQueryService {
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(criteria), SysRoleEntity.class);
                     return Mono.zip(list, count)
                             .map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), query.getPageNum(), query.getPageSize()));
-                });
+                })
+                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/sys/role/recycle", page));
     }
 
     public Mono<SysRoleView> getById(Long id) {

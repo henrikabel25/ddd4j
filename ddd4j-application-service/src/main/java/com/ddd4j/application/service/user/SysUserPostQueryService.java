@@ -1,5 +1,7 @@
 package com.ddd4j.application.service.user;
 
+import com.ddd4j.application.service.permissionColumn.ColumnResponseFilter;
+import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
 import com.ddd4j.application.service.user.dto.SysUserPostPageQuery;
 import com.ddd4j.application.service.user.dto.SysUserPostQuery;
@@ -30,13 +32,15 @@ public class SysUserPostQueryService {
 
     private final RowScopeResolver rowScopeResolver;
 
+    private final ColumnResponseFilter columnResponseFilter;
+
     public Mono<List<SysUserPostView>> listByUserId(Long userId) {
         return sysUserPostRepository.findByUserIdAndDeleteStatusFalse(userId)
                 .collectList()
                 .map(sysUserPostViewMapStruct::toViews);
     }
 
-    public Mono<PageResponse<SysUserPostView>> index(Long menuId, SysUserPostPageQuery query) {
+    public Mono<ColumnScopedPageResponse> index(Long menuId, SysUserPostPageQuery query) {
         return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria.where(SysUserPostQuery.Fields.deleteStatus).is(false);
@@ -55,10 +59,11 @@ public class SysUserPostQueryService {
                     Mono<List<SysUserPostView>> list = r2dbcEntityTemplate.select(SysUserPostEntity.class).matching(qry).all().collectList().map(sysUserPostViewMapStruct::toViews);
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(criteria), SysUserPostEntity.class);
                     return Mono.zip(list, count).map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), query.getPageNum(), query.getPageSize()));
-                });
+                })
+                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/sys/userPost/index", page));
     }
 
-    public Mono<PageResponse<SysUserPostView>> recycle(Long menuId, SysUserPostPageQuery query) {
+    public Mono<ColumnScopedPageResponse> recycle(Long menuId, SysUserPostPageQuery query) {
         Criteria baseCriteria = Criteria.where(SysUserPostQuery.Fields.deleteStatus).is(true);
         return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
@@ -72,6 +77,7 @@ public class SysUserPostQueryService {
                     Mono<List<SysUserPostView>> list = r2dbcEntityTemplate.select(SysUserPostEntity.class).matching(qry).all().collectList().map(sysUserPostViewMapStruct::toViews);
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(criteria), SysUserPostEntity.class);
                     return Mono.zip(list, count).map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), query.getPageNum(), query.getPageSize()));
-                });
+                })
+                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/sys/userPost/recycle", page));
     }
 }

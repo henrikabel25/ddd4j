@@ -1,5 +1,7 @@
 package com.ddd4j.application.service.gen;
 
+import com.ddd4j.application.service.permissionColumn.ColumnResponseFilter;
+import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
 import com.ddd4j.application.service.gen.dto.GenProjectInfoPageQuery;
 import com.ddd4j.application.service.gen.dto.GenProjectInfoQuery;
@@ -28,7 +30,9 @@ public class GenProjectInfoQueryService {
 
     private final RowScopeResolver rowScopeResolver;
 
-    public Mono<PageResponse<GenProjectInfoView>> index(Long menuId, GenProjectInfoQuery query) {
+    private final ColumnResponseFilter columnResponseFilter;
+
+    public Mono<ColumnScopedPageResponse> index(Long menuId, GenProjectInfoQuery query) {
         return rowScopeResolver.resolve(menuId)
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria.where(GenProjectInfoPageQuery.Fields.deleteStatus).is(false);
@@ -44,7 +48,8 @@ public class GenProjectInfoQueryService {
                     Mono<List<GenProjectInfoView>> list = r2dbcEntityTemplate.select(GenProjectInfoEntity.class).matching(qry).all().collectList().map(genProjectInfoViewMapStruct::toViews);
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(criteria), GenProjectInfoEntity.class);
                     return Mono.zip(list, count).map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), 0, 0));
-                });
+                })
+                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/gen/projectInfo/index", page));
     }
 
     public Mono<GenProjectInfoView> queryGenInfoByTableName(String tableName) {
