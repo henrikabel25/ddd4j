@@ -23,6 +23,7 @@ import com.ddd4j.infrastructure.persistence.r2dbc.SysMenuRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -175,6 +176,110 @@ public class PermissionColumnRuleCommandService {
                                             return Flux.concat(ops).then();
                                         });
                             });
+                })
+                .then(invalidateGrantCaches());
+    }
+
+    /**
+     * 级联清理：角色被删除/还原/彻底删除时，从全部规则的 role_ids 主体中移除这些角色 id；
+     * 移除后四个主体列全空的规则违反"至少一个主体"不变量，物理删除。引用清除不可逆，还原路径调用为幂等兜底。
+     */
+    public Mono<Void> cascadeRemoveRoleIds(List<Long> roleIds) {
+        return cascadeRemoveSubjects(roleIds, SubjectDimension.ROLE);
+    }
+
+    /**
+     * 级联清理：部门被删除/彻底删除时，从全部规则的 dept_ids 主体中移除这些部门 id；
+     * 移除后四个主体列全空的规则物理删除。
+     */
+    public Mono<Void> cascadeRemoveDeptIds(List<Long> deptIds) {
+        return cascadeRemoveSubjects(deptIds, SubjectDimension.DEPT);
+    }
+
+    /**
+     * 级联清理：岗位被删除/彻底删除时，从全部规则的 post_ids 主体中移除这些岗位 id；
+     * 移除后四个主体列全空的规则物理删除。
+     */
+    public Mono<Void> cascadeRemovePostIds(List<Long> postIds) {
+        return cascadeRemoveSubjects(postIds, SubjectDimension.POST);
+    }
+
+    /**
+     * 级联清理：用户被删除/彻底删除时，从全部规则的 user_ids 主体中移除这些用户 id；
+     * 移除后四个主体列全空的规则物理删除。
+     */
+    public Mono<Void> cascadeRemoveUserIds(List<Long> userIds) {
+        return cascadeRemoveSubjects(userIds, SubjectDimension.USER);
+    }
+
+    /**
+     * 级联清理：菜单/按钮被删除/还原/彻底删除时，物理删除引用这些菜单 ID（含后代）的全部规则
+     * （软删无意义且占查询，对照行级 cascadeWipeByMenuIds）。
+     */
+    public Mono<Void> cascadeWipeByMenuIds(List<Long> menuIds) {
+        if (CollectionUtils.isEmpty(menuIds)) {
+            return Mono.empty();
+        }
+        return permissionColumnRuleRepository.findByMenuIdIn(menuIds)
+                .map(PermissionColumnRuleEntity::getId)
+                .collectList()
+                .flatMap(ids -> ids.isEmpty() ? Mono.empty() : wipePermissionColumnRuleDomainService.wipeByIds(ids))
+                .then(invalidateGrantCaches());
+    }
+
+    /**
+     * 主体维度：级联清理时定位要清除的主体列。
+     */
+    private enum SubjectDimension {
+        ROLE, DEPT, POST, USER
+    }
+
+    /**
+     * 从全部规则（含已软删，避免还原后复活失效引用）的指定主体列中移除主体 id，
+     * 读写走领域仓储的实体 JSON 映射；移除后主体全空的规则物理删除，最后失效相关缓存。
+     */
+    private Mono<Void> cascadeRemoveSubjects(List<Long> subjectIds, SubjectDimension dimension) {
+        if (CollectionUtils.isEmpty(subjectIds)) {
+            return Mono.empty();
+        }
+        Set<Long> removedIds = new HashSet<>(subjectIds);
+        return permissionColumnRuleRepository.findAll()
+                .map(PermissionColumnRuleEntity::getId)
+                .collectList()
+                .flatMapMany(Flux::fromIterable)
+                .flatMap(id -> permissionColumnRuleDomainRepository.load(new PermissionColumnRuleId(id)))
+                .collectList()
+                .flatMap(domains -> {
+                    List<Mono<?>> ops = new ArrayList<>();
+                    List<Long> wipeIds = new ArrayList<>();
+                    for (PermissionColumnRuleDomain domain : domains) {
+                        PermissionColumnRuleBasicInfo info = domain.getPermissionColumnRuleBasicInfo();
+                        List<Long> roleIds = new ArrayList<>(info.roleIds());
+                        List<Long> deptIds = new ArrayList<>(info.deptIds());
+                        List<Long> postIds = new ArrayList<>(info.postIds());
+                        List<Long> userIds = new ArrayList<>(info.userIds());
+                        List<Long> target = switch (dimension) {
+                            case ROLE -> roleIds;
+                            case DEPT -> deptIds;
+                            case POST -> postIds;
+                            case USER -> userIds;
+                        };
+                        if (target.stream().noneMatch(removedIds::contains)) {
+                            continue;
+                        }
+                        target.removeIf(removedIds::contains);
+                        if (roleIds.isEmpty() && deptIds.isEmpty() && postIds.isEmpty() && userIds.isEmpty()) {
+                            // 聚合不变量：不允许无主体的规则 → 物理删除
+                            wipeIds.add(domain.getPermissionColumnRuleId().value());
+                        } else {
+                            domain.update(new PermissionColumnRuleBasicInfo(info.menuId(), roleIds, deptIds, postIds, userIds, info.fieldRules()));
+                            ops.add(permissionColumnRuleDomainRepository.save(domain));
+                        }
+                    }
+                    if (!wipeIds.isEmpty()) {
+                        ops.add(wipePermissionColumnRuleDomainService.wipeByIds(wipeIds));
+                    }
+                    return Flux.concat(ops).then();
                 })
                 .then(invalidateGrantCaches());
     }

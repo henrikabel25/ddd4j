@@ -17,6 +17,7 @@ class WipeSysPostByIdsDomainServiceImplTest {
 
     private com.ddd4j.infrastructure.persistence.r2dbc.SysPostRepository sysPostRepository;
     private com.ddd4j.application.service.post.SysPostQueryService sysPostQueryService;
+    private com.ddd4j.application.service.permissionColumn.PermissionColumnRuleCommandService permissionColumnRuleCommandService;
 
     private WipeSysPostByIdsDomainServiceImpl service;
 
@@ -38,7 +39,8 @@ class WipeSysPostByIdsDomainServiceImplTest {
     void setUp() {
         sysPostRepository = Mockito.mock(com.ddd4j.infrastructure.persistence.r2dbc.SysPostRepository.class, defaultAnswer());
         sysPostQueryService = Mockito.mock(com.ddd4j.application.service.post.SysPostQueryService.class, defaultAnswer());
-        service = new WipeSysPostByIdsDomainServiceImpl(sysPostRepository, sysPostQueryService);
+        permissionColumnRuleCommandService = Mockito.mock(com.ddd4j.application.service.permissionColumn.PermissionColumnRuleCommandService.class, defaultAnswer());
+        service = new WipeSysPostByIdsDomainServiceImpl(sysPostRepository, sysPostQueryService, permissionColumnRuleCommandService);
     }
 
     @Test

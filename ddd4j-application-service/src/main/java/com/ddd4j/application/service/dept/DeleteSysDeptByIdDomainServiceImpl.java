@@ -1,6 +1,7 @@
 package com.ddd4j.application.service.dept;
 
 import com.ddd4j.application.service.dept.dto.SysDeptView;
+import com.ddd4j.application.service.permissionColumn.PermissionColumnRuleCommandService;
 import com.ddd4j.domain.auth.ReactiveSecurityUtils;
 import com.ddd4j.domain.dept.DeleteSysDeptByIdDomainService;
 import com.ddd4j.domain.dept.DeptId;
@@ -21,16 +22,21 @@ public class DeleteSysDeptByIdDomainServiceImpl implements DeleteSysDeptByIdDoma
 
     private final SysDeptQueryService sysDeptQueryService;
 
+    private final PermissionColumnRuleCommandService permissionColumnRuleCommandService;
+
     @Override
     public Mono<Void> deleteByIds(List<Long> ids) {
         return sysDeptQueryService.queryAllDept()
-                .flatMapMany(ds -> Flux.fromIterable(ids)
+                .flatMap(ds -> Flux.fromIterable(ids)
                         .flatMap(id -> {
                             List<SysDeptView> allChildren = ReactiveTreeUtils.findAllChildrenFrom(id, ds, SysDeptView::getId, SysDeptView::getParentId);
                             return Flux.fromIterable(allChildren).map(SysDeptView::getId);
-                        }).distinct()).flatMap(id -> sysDeptDomainRepository.load(new DeptId(id)).flatMap(domain -> {
-                    domain.delete();
-                    return sysDeptDomainRepository.save(domain);
-                }), ReactiveSecurityUtils.concurrency()).then();
+                        }).distinct().collectList())
+                .flatMap(allIds -> Flux.fromIterable(allIds)
+                        .flatMap(id -> sysDeptDomainRepository.load(new DeptId(id)).flatMap(domain -> {
+                            domain.delete();
+                            return sysDeptDomainRepository.save(domain);
+                        }), ReactiveSecurityUtils.concurrency()).then()
+                        .then(permissionColumnRuleCommandService.cascadeRemoveDeptIds(allIds)));
     }
 }

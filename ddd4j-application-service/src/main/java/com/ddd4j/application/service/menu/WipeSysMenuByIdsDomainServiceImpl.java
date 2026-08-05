@@ -1,5 +1,6 @@
 package com.ddd4j.application.service.menu;
 
+import com.ddd4j.application.service.permissionColumn.PermissionColumnRuleCommandService;
 import com.ddd4j.application.service.permissionRow.PermissionRowCommandService;
 import com.ddd4j.domain.menu.WipeSysMenuByIdsDomainService;
 import com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper;
@@ -30,6 +31,8 @@ public class WipeSysMenuByIdsDomainServiceImpl implements WipeSysMenuByIdsDomain
 
     private final PermissionRowCommandService permissionRowCommandService;
 
+    private final PermissionColumnRuleCommandService permissionColumnRuleCommandService;
+
     /**
      * Physically delete the menu and all its descendants.
      *
@@ -48,6 +51,7 @@ public class WipeSysMenuByIdsDomainServiceImpl implements WipeSysMenuByIdsDomain
                 .flatMap(allMenus -> {
                     List<Long> allIds = DeleteSysMenuByIdDomainServiceImpl.collectDescendantIds(allMenus, ids);
                     return permissionRowCommandService.cascadeWipeByMenuIds(allIds)
+                            .then(permissionColumnRuleCommandService.cascadeWipeByMenuIds(allIds))
                             .then(deleteInBatches(allIds))
                             .then(reactiveRedisCacheHelper.deleteCache("user:*:menuWithPermissions"))
                             .then(reactiveRedisCacheHelper.deleteCache("user:*:menuWithoutPermissions"))

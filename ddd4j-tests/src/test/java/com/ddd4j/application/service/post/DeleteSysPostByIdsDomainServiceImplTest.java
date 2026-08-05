@@ -19,6 +19,7 @@ class DeleteSysPostByIdsDomainServiceImplTest {
 
     private com.ddd4j.domain.post.SysPostDomainRepository sysPostDomainRepository;
     private com.ddd4j.application.service.post.SysPostQueryService sysPostQueryService;
+    private com.ddd4j.application.service.permissionColumn.PermissionColumnRuleCommandService permissionColumnRuleCommandService;
 
     private DeleteSysPostByIdsDomainServiceImpl service;
 
@@ -40,7 +41,8 @@ class DeleteSysPostByIdsDomainServiceImplTest {
     void setUp() {
         sysPostDomainRepository = Mockito.mock(com.ddd4j.domain.post.SysPostDomainRepository.class, defaultAnswer());
         sysPostQueryService = Mockito.mock(com.ddd4j.application.service.post.SysPostQueryService.class, defaultAnswer());
-        service = new DeleteSysPostByIdsDomainServiceImpl(sysPostDomainRepository, sysPostQueryService);
+        permissionColumnRuleCommandService = Mockito.mock(com.ddd4j.application.service.permissionColumn.PermissionColumnRuleCommandService.class, defaultAnswer());
+        service = new DeleteSysPostByIdsDomainServiceImpl(sysPostDomainRepository, sysPostQueryService, permissionColumnRuleCommandService);
     }
 
     @Test

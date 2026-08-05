@@ -1,5 +1,6 @@
 package com.ddd4j.application.service.user;
 
+import com.ddd4j.application.service.permissionColumn.PermissionColumnRuleCommandService;
 import com.ddd4j.domain.auth.ReactiveSecurityUtils;
 import com.ddd4j.domain.user.DeleteSysUserByIdDomainService;
 import com.ddd4j.domain.user.SysUserDomainRepository;
@@ -18,6 +19,8 @@ public class DeleteSysUserByIdDomainServiceImpl implements DeleteSysUserByIdDoma
 
     private final SysUserDomainRepository sysUserDomainRepository;
 
+    private final PermissionColumnRuleCommandService permissionColumnRuleCommandService;
+
     @Override
     public Mono<Void> deleteByIds(List<Long> ids) {
         return Flux.fromIterable(ids)
@@ -27,6 +30,6 @@ public class DeleteSysUserByIdDomainServiceImpl implements DeleteSysUserByIdDoma
                             domain.delete();
                             return sysUserDomainRepository.save(domain);
                         }), ReactiveSecurityUtils.concurrency())
-                .then();
+                .then(permissionColumnRuleCommandService.cascadeRemoveUserIds(ids));
     }
 }
