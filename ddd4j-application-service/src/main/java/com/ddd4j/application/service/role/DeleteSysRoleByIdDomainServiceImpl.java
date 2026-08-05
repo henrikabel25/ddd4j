@@ -1,5 +1,6 @@
 package com.ddd4j.application.service.role;
 
+import com.ddd4j.application.service.permissionColumn.PermissionColumnRuleCommandService;
 import com.ddd4j.application.service.permissionRow.PermissionRowCommandService;
 import com.ddd4j.domain.auth.ReactiveSecurityUtils;
 import com.ddd4j.domain.role.DeleteSysRoleByIdDomainService;
@@ -21,6 +22,8 @@ public class DeleteSysRoleByIdDomainServiceImpl implements DeleteSysRoleByIdDoma
 
     private final PermissionRowCommandService permissionRowCommandService;
 
+    private final PermissionColumnRuleCommandService permissionColumnRuleCommandService;
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Mono<Void> deleteByIds(List<Long> ids) {
@@ -30,6 +33,7 @@ public class DeleteSysRoleByIdDomainServiceImpl implements DeleteSysRoleByIdDoma
                             domain.delete();
                             return sysRoleDomainRepository.save(domain);
                         }), ReactiveSecurityUtils.concurrency()).then()
-                .then(permissionRowCommandService.cascadeDeleteByRoleIds(ids));
+                .then(permissionRowCommandService.cascadeDeleteByRoleIds(ids))
+                .then(permissionColumnRuleCommandService.cascadeRemoveRoleIds(ids));
     }
 }

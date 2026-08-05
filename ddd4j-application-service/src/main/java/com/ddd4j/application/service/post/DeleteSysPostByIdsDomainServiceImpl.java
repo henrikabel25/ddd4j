@@ -1,5 +1,6 @@
 package com.ddd4j.application.service.post;
 
+import com.ddd4j.application.service.permissionColumn.PermissionColumnRuleCommandService;
 import com.ddd4j.application.service.post.dto.SysPostView;
 import com.ddd4j.domain.auth.ReactiveSecurityUtils;
 import com.ddd4j.domain.post.DeleteSysPostByIdsDomainService;
@@ -21,16 +22,21 @@ public class DeleteSysPostByIdsDomainServiceImpl implements DeleteSysPostByIdsDo
 
     private final SysPostQueryService sysPostQueryService;
 
+    private final PermissionColumnRuleCommandService permissionColumnRuleCommandService;
+
     @Override
     public Mono<Void> deleteByIds(List<Long> ids) {
         return sysPostQueryService.queryAllPost()
-                .flatMapMany(ds -> Flux.fromIterable(ids)
+                .flatMap(ds -> Flux.fromIterable(ids)
                         .flatMap(id -> {
                             List<SysPostView> allChildren = ReactiveTreeUtils.findAllChildrenFrom(id, ds, SysPostView::getId, SysPostView::getParentId);
                             return Flux.fromIterable(allChildren).map(SysPostView::getId);
-                        }).distinct()).flatMap(id -> sysPostDomainRepository.load(new PostId(id)).flatMap(domain -> {
-                    domain.delete();
-                    return sysPostDomainRepository.save(domain);
-                }), ReactiveSecurityUtils.concurrency()).then();
+                        }).distinct().collectList())
+                .flatMap(allIds -> Flux.fromIterable(allIds)
+                        .flatMap(id -> sysPostDomainRepository.load(new PostId(id)).flatMap(domain -> {
+                            domain.delete();
+                            return sysPostDomainRepository.save(domain);
+                        }), ReactiveSecurityUtils.concurrency()).then()
+                        .then(permissionColumnRuleCommandService.cascadeRemovePostIds(allIds)));
     }
 }

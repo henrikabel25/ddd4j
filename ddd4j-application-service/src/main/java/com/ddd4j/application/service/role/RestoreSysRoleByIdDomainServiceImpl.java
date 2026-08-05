@@ -1,5 +1,6 @@
 package com.ddd4j.application.service.role;
 
+import com.ddd4j.application.service.permissionColumn.PermissionColumnRuleCommandService;
 import com.ddd4j.application.service.permissionRow.PermissionRowCommandService;
 import com.ddd4j.domain.auth.ReactiveSecurityUtils;
 import com.ddd4j.domain.role.RestoreSysRoleByIdDomainService;
@@ -21,6 +22,8 @@ public class RestoreSysRoleByIdDomainServiceImpl implements RestoreSysRoleByIdDo
 
     private final PermissionRowCommandService permissionRowCommandService;
 
+    private final PermissionColumnRuleCommandService permissionColumnRuleCommandService;
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Mono<Void> restoreByIds(List<Long> ids) {
@@ -30,6 +33,7 @@ public class RestoreSysRoleByIdDomainServiceImpl implements RestoreSysRoleByIdDo
                             domain.restore();
                             return sysRoleDomainRepository.save(domain);
                         }), ReactiveSecurityUtils.concurrency()).then()
-                .then(permissionRowCommandService.cascadeRestoreByRoleIds(ids));
+                .then(permissionRowCommandService.cascadeRestoreByRoleIds(ids))
+                .then(permissionColumnRuleCommandService.cascadeRemoveRoleIds(ids));
     }
 }

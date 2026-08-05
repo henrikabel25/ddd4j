@@ -1,5 +1,6 @@
 package com.ddd4j.application.service.menu;
 
+import com.ddd4j.application.service.permissionColumn.PermissionColumnRuleCommandService;
 import com.ddd4j.application.service.permissionRow.PermissionRowCommandService;
 import com.ddd4j.domain.menu.RestoreSysMenuByIdDomainService;
 import com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper;
@@ -31,6 +32,8 @@ public class RestoreSysMenuByIdDomainServiceImpl implements RestoreSysMenuByIdDo
 
     private final PermissionRowCommandService permissionRowCommandService;
 
+    private final PermissionColumnRuleCommandService permissionColumnRuleCommandService;
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Mono<Void> restoreByIds(List<Long> ids) {
@@ -45,6 +48,7 @@ public class RestoreSysMenuByIdDomainServiceImpl implements RestoreSysMenuByIdDo
                     List<Long> allIds = DeleteSysMenuByIdDomainServiceImpl.collectDescendantIds(deletedMenus, ids);
                     return updateDeleteStatusInBatches(allIds, false)
                             .then(permissionRowCommandService.cascadeRestoreByMenuIds(allIds))
+                            .then(permissionColumnRuleCommandService.cascadeWipeByMenuIds(allIds))
                             .then(reactiveRedisCacheHelper.deleteCache("user:*:menuWithPermissions"))
                             .then(reactiveRedisCacheHelper.deleteCache("user:*:menuWithoutPermissions"))
                             .then(reactiveRedisCacheHelper.deleteCache("auth:user:detail:*").onErrorResume(e -> Mono.empty()));
