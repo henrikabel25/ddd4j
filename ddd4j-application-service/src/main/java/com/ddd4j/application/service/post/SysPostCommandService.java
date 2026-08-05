@@ -1,5 +1,6 @@
 package com.ddd4j.application.service.post;
 
+import com.ddd4j.application.service.permissionColumn.ColumnScopeWriteGuard;
 import com.ddd4j.application.service.post.dto.SysPostCommand;
 import com.ddd4j.domain.post.*;
 import lombok.RequiredArgsConstructor;
@@ -22,24 +23,39 @@ public class SysPostCommandService {
 
     private final RestoreSysPostByIdsDomainService restoreSysPostByIdsDomainService;
 
+    private final ColumnScopeWriteGuard columnScopeWriteGuard;
+
     public Mono<Long> create(SysPostCommand command) {
-        PostBasicInfo basicInfo = new PostBasicInfo(command.getPostCode(), command.getPostName());
-        PostExtendInfo extendInfo = new PostExtendInfo(command.getParentId(), command.getSortOrder(), command.getPostStatus());
+        return create(command, null, null);
+    }
 
-        SysPostDomain domain = sysPostDomainFactory.newInstance(basicInfo, extendInfo);
-        domain.create();
+    public Mono<Long> create(SysPostCommand command, Long menuId, String apiPath) {
+        return columnScopeWriteGuard.stripForCreate(menuId, apiPath, command)
+                .then(Mono.defer(() -> {
+                    PostBasicInfo basicInfo = new PostBasicInfo(command.getPostCode(), command.getPostName());
+                    PostExtendInfo extendInfo = new PostExtendInfo(command.getParentId(), command.getSortOrder(), command.getPostStatus());
 
-        return sysPostDomainRepository.save(domain);
+                    SysPostDomain domain = sysPostDomainFactory.newInstance(basicInfo, extendInfo);
+                    domain.create();
+
+                    return sysPostDomainRepository.save(domain);
+                }));
     }
 
     public Mono<Void> update(SysPostCommand command) {
-        return sysPostDomainRepository.load(new PostId(command.getId())).flatMap(domain -> {
-            PostBasicInfo basicInfo = new PostBasicInfo(command.getPostCode(), command.getPostName());
-            PostExtendInfo extendInfo = new PostExtendInfo(command.getParentId(), command.getSortOrder(), command.getPostStatus());
+        return update(command, null, null);
+    }
 
-            domain.update(basicInfo, extendInfo);
-            return sysPostDomainRepository.save(domain);
-        }).then();
+    public Mono<Void> update(SysPostCommand command, Long menuId, String apiPath) {
+        return sysPostDomainRepository.load(new PostId(command.getId())).flatMap(domain ->
+                columnScopeWriteGuard.backfillForUpdate(menuId, apiPath, command, domain)
+                        .then(Mono.defer(() -> {
+                            PostBasicInfo basicInfo = new PostBasicInfo(command.getPostCode(), command.getPostName());
+                            PostExtendInfo extendInfo = new PostExtendInfo(command.getParentId(), command.getSortOrder(), command.getPostStatus());
+
+                            domain.update(basicInfo, extendInfo);
+                            return sysPostDomainRepository.save(domain);
+                        }))).then();
     }
 
     public Mono<Void> delete(List<Long> ids) {

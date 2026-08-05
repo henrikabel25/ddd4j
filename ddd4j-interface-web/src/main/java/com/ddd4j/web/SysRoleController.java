@@ -41,13 +41,15 @@ public class SysRoleController {
     }
 
     @PostMapping("/create")
-    public Mono<ApiResponse> create(@RequestBody SysRoleCommand command) {
-        return ApiResponse.ok(sysRoleCommandService.createRole(command));
+    public Mono<ApiResponse> create(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+                                    @RequestBody SysRoleCommand command) {
+        return ApiResponse.ok(sysRoleCommandService.createRole(command, menuId, "/sys/role/create"));
     }
 
     @PutMapping("/update")
-    public Mono<ApiResponse> update(@RequestBody SysRoleCommand command) {
-        return ApiResponse.ok(sysRoleCommandService.updateRole(command));
+    public Mono<ApiResponse> update(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+                                    @RequestBody SysRoleCommand command) {
+        return ApiResponse.ok(sysRoleCommandService.updateRole(command, menuId, "/sys/role/update"));
     }
 
     @PostMapping("/delete")

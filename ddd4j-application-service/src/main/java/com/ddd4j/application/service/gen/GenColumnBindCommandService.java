@@ -1,6 +1,7 @@
 package com.ddd4j.application.service.gen;
 
 import com.ddd4j.application.service.gen.dto.GenColumnBindCommand;
+import com.ddd4j.application.service.permissionColumn.ColumnScopeWriteGuard;
 import com.ddd4j.domain.gen.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -22,19 +23,34 @@ public class GenColumnBindCommandService {
 
     private final RestoreGenColumnBindDomainService restoreGenColumnBindDomainService;
 
+    private final ColumnScopeWriteGuard columnScopeWriteGuard;
+
     public Mono<Long> create(GenColumnBindCommand command) {
-        GenColumnBindBasicInfo basicInfo = new GenColumnBindBasicInfo(command.getColumnType(), command.getEntityType(), command.getComponentType(), command.getTypescriptType());
-        GenColumnBindDomain genColumnBindDomain = genColumnBindDomainFactory.newInstance(basicInfo);
-        genColumnBindDomain.create();
-        return genColumnBindDomainRepository.save(genColumnBindDomain);
+        return create(command, null, null);
+    }
+
+    public Mono<Long> create(GenColumnBindCommand command, Long menuId, String apiPath) {
+        return columnScopeWriteGuard.stripForCreate(menuId, apiPath, command)
+                .then(Mono.defer(() -> {
+                    GenColumnBindBasicInfo basicInfo = new GenColumnBindBasicInfo(command.getColumnType(), command.getEntityType(), command.getComponentType(), command.getTypescriptType());
+                    GenColumnBindDomain genColumnBindDomain = genColumnBindDomainFactory.newInstance(basicInfo);
+                    genColumnBindDomain.create();
+                    return genColumnBindDomainRepository.save(genColumnBindDomain);
+                }));
     }
 
     public Mono<Void> update(GenColumnBindCommand command) {
-        return genColumnBindDomainRepository.load(new ColumnBindId(command.getId())).flatMap(domain -> {
-            GenColumnBindBasicInfo basicInfo = new GenColumnBindBasicInfo(command.getColumnType(), command.getEntityType(), command.getComponentType(), command.getTypescriptType());
-            domain.update(basicInfo);
-            return genColumnBindDomainRepository.save(domain);
-        }).then();
+        return update(command, null, null);
+    }
+
+    public Mono<Void> update(GenColumnBindCommand command, Long menuId, String apiPath) {
+        return genColumnBindDomainRepository.load(new ColumnBindId(command.getId())).flatMap(domain ->
+                columnScopeWriteGuard.backfillForUpdate(menuId, apiPath, command, domain)
+                        .then(Mono.defer(() -> {
+                            GenColumnBindBasicInfo basicInfo = new GenColumnBindBasicInfo(command.getColumnType(), command.getEntityType(), command.getComponentType(), command.getTypescriptType());
+                            domain.update(basicInfo);
+                            return genColumnBindDomainRepository.save(domain);
+                        }))).then();
     }
 
     public Mono<Void> delete(List<Long> ids) {

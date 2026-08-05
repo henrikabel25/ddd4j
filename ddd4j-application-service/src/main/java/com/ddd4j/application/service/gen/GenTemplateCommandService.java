@@ -1,6 +1,7 @@
 package com.ddd4j.application.service.gen;
 
 import com.ddd4j.application.service.gen.dto.GenTemplateCommand;
+import com.ddd4j.application.service.permissionColumn.ColumnScopeWriteGuard;
 import com.ddd4j.domain.gen.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -22,20 +23,34 @@ public class GenTemplateCommandService {
 
     private final WipeGenTemplateDomainService wipeGenTemplateDomainService;
 
+    private final ColumnScopeWriteGuard columnScopeWriteGuard;
+
     public Mono<Long> create(GenTemplateCommand command) {
-        TemplateInfo info = new TemplateInfo(command.getTemplateName(), command.getTemplateContent());
-        GenTemplateDomain domain = genTemplateDomainFactory.newInstance(info);
-        domain.create();
-        return genTemplateDomainRepository.save(domain);
+        return create(command, null, null);
+    }
+
+    public Mono<Long> create(GenTemplateCommand command, Long menuId, String apiPath) {
+        return columnScopeWriteGuard.stripForCreate(menuId, apiPath, command)
+                .then(Mono.defer(() -> {
+                    TemplateInfo info = new TemplateInfo(command.getTemplateName(), command.getTemplateContent());
+                    GenTemplateDomain domain = genTemplateDomainFactory.newInstance(info);
+                    domain.create();
+                    return genTemplateDomainRepository.save(domain);
+                }));
     }
 
     public Mono<Void> update(GenTemplateCommand command) {
+        return update(command, null, null);
+    }
+
+    public Mono<Void> update(GenTemplateCommand command, Long menuId, String apiPath) {
         return genTemplateDomainRepository.load(new TemplateId(command.getId()))
-                .flatMap(domain -> {
-                    TemplateInfo info = new TemplateInfo(command.getTemplateName(), command.getTemplateContent());
-                    domain.update(info);
-                    return genTemplateDomainRepository.save(domain);
-                }).then();
+                .flatMap(domain -> columnScopeWriteGuard.backfillForUpdate(menuId, apiPath, command, domain)
+                        .then(Mono.defer(() -> {
+                            TemplateInfo info = new TemplateInfo(command.getTemplateName(), command.getTemplateContent());
+                            domain.update(info);
+                            return genTemplateDomainRepository.save(domain);
+                        }))).then();
     }
 
     public Mono<Void> delete(List<Long> ids) {

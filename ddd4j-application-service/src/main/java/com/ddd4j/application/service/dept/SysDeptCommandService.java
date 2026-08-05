@@ -1,5 +1,6 @@
 package com.ddd4j.application.service.dept;
 
+import com.ddd4j.application.service.permissionColumn.ColumnScopeWriteGuard;
 import com.ddd4j.application.service.dept.dto.SysDeptCommand;
 import com.ddd4j.domain.dept.*;
 import lombok.RequiredArgsConstructor;
@@ -22,24 +23,39 @@ public class SysDeptCommandService {
 
     private final RestoreSysDeptByIdDomainService restoreSysDeptByIdDomainService;
 
+    private final ColumnScopeWriteGuard columnScopeWriteGuard;
+
     public Mono<Long> create(SysDeptCommand command) {
-        DeptBasicInfo basicInfo = new DeptBasicInfo(command.getDeptName());
-        DeptExtendInfo extendInfo = new DeptExtendInfo(command.getSortOrder(), command.getDeptStatus());
+        return create(command, null, null);
+    }
 
-        SysDeptDomain sysDeptDomain = sysDeptDomainFactory.newInstance(new DeptId(command.getParentId()), basicInfo, extendInfo);
-        sysDeptDomain.create();
+    public Mono<Long> create(SysDeptCommand command, Long menuId, String apiPath) {
+        return columnScopeWriteGuard.stripForCreate(menuId, apiPath, command)
+                .then(Mono.defer(() -> {
+                    DeptBasicInfo basicInfo = new DeptBasicInfo(command.getDeptName());
+                    DeptExtendInfo extendInfo = new DeptExtendInfo(command.getSortOrder(), command.getDeptStatus());
 
-        return sysDeptDomainRepository.save(sysDeptDomain);
+                    SysDeptDomain sysDeptDomain = sysDeptDomainFactory.newInstance(new DeptId(command.getParentId()), basicInfo, extendInfo);
+                    sysDeptDomain.create();
+
+                    return sysDeptDomainRepository.save(sysDeptDomain);
+                }));
     }
 
     public Mono<Void> update(SysDeptCommand command) {
-        return sysDeptDomainRepository.load(new DeptId(command.getId())).flatMap(domain -> {
-            DeptBasicInfo basicInfo = new DeptBasicInfo(command.getDeptName());
-            DeptExtendInfo extendInfo = new DeptExtendInfo(command.getSortOrder(), command.getDeptStatus());
+        return update(command, null, null);
+    }
 
-            domain.update(new DeptId(command.getParentId()), basicInfo, extendInfo);
-            return sysDeptDomainRepository.save(domain);
-        }).then();
+    public Mono<Void> update(SysDeptCommand command, Long menuId, String apiPath) {
+        return sysDeptDomainRepository.load(new DeptId(command.getId())).flatMap(domain ->
+                columnScopeWriteGuard.backfillForUpdate(menuId, apiPath, command, domain)
+                        .then(Mono.defer(() -> {
+                            DeptBasicInfo basicInfo = new DeptBasicInfo(command.getDeptName());
+                            DeptExtendInfo extendInfo = new DeptExtendInfo(command.getSortOrder(), command.getDeptStatus());
+
+                            domain.update(new DeptId(command.getParentId()), basicInfo, extendInfo);
+                            return sysDeptDomainRepository.save(domain);
+                        }))).then();
     }
 
     public Mono<Void> delete(List<Long> ids) {

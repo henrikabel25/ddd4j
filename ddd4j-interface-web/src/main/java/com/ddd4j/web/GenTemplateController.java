@@ -34,13 +34,15 @@ public class GenTemplateController {
     }
 
     @PostMapping("/create")
-    public Mono<ApiResponse> create(@RequestBody GenTemplateCommand command) {
-        return ApiResponse.ok(genTemplateCommandService.create(command));
+    public Mono<ApiResponse> create(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+                                    @RequestBody GenTemplateCommand command) {
+        return ApiResponse.ok(genTemplateCommandService.create(command, menuId, "/gen/template/create"));
     }
 
     @PutMapping("/update")
-    public Mono<ApiResponse> update(@RequestBody GenTemplateCommand command) {
-        return ApiResponse.ok(genTemplateCommandService.update(command));
+    public Mono<ApiResponse> update(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+                                    @RequestBody GenTemplateCommand command) {
+        return ApiResponse.ok(genTemplateCommandService.update(command, menuId, "/gen/template/update"));
     }
 
     @PostMapping("/delete")

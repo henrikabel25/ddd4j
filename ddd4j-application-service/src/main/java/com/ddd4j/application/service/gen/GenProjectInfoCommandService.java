@@ -1,6 +1,7 @@
 package com.ddd4j.application.service.gen;
 
 import com.ddd4j.application.service.gen.dto.GenProjectInfoCommand;
+import com.ddd4j.application.service.permissionColumn.ColumnScopeWriteGuard;
 import com.ddd4j.domain.gen.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -18,21 +19,36 @@ public class GenProjectInfoCommandService {
 
     private final WipeGenProjectInfoByIdsDomainService wipeGenInfoByIdsDomainService;
 
+    private final ColumnScopeWriteGuard columnScopeWriteGuard;
+
     public Mono<Long> create(GenProjectInfoCommand command) {
-        ProjectInfo projectInfo = new ProjectInfo(command.getTableName(), command.getPackageName(), command.getClassName(), command.getModuleName(), command.getProjectName());
-        GenProjectInfoExtendInfo extendInfo = new GenProjectInfoExtendInfo(command.getRequestName());
-        GenProjectInfoDomain genInfoDomain = genProjectInfoDomainFactory.newInstance(projectInfo, extendInfo);
-        genInfoDomain.create();
-        return genProjectInfoDomainRepository.save(genInfoDomain);
+        return create(command, null, null);
+    }
+
+    public Mono<Long> create(GenProjectInfoCommand command, Long menuId, String apiPath) {
+        return columnScopeWriteGuard.stripForCreate(menuId, apiPath, command)
+                .then(Mono.defer(() -> {
+                    ProjectInfo projectInfo = new ProjectInfo(command.getTableName(), command.getPackageName(), command.getClassName(), command.getModuleName(), command.getProjectName());
+                    GenProjectInfoExtendInfo extendInfo = new GenProjectInfoExtendInfo(command.getRequestName());
+                    GenProjectInfoDomain genInfoDomain = genProjectInfoDomainFactory.newInstance(projectInfo, extendInfo);
+                    genInfoDomain.create();
+                    return genProjectInfoDomainRepository.save(genInfoDomain);
+                }));
     }
 
     public Mono<Void> update(GenProjectInfoCommand command) {
-        return genProjectInfoDomainRepository.load(new InfoId(command.getId())).flatMap(domain -> {
-            ProjectInfo projectInfo = new ProjectInfo(command.getTableName(), command.getPackageName(), command.getClassName(), command.getModuleName(), command.getProjectName());
-            GenProjectInfoExtendInfo extendInfo = new GenProjectInfoExtendInfo(command.getRequestName());
-            domain.update(projectInfo, extendInfo);
-            return genProjectInfoDomainRepository.save(domain);
-        }).then();
+        return update(command, null, null);
+    }
+
+    public Mono<Void> update(GenProjectInfoCommand command, Long menuId, String apiPath) {
+        return genProjectInfoDomainRepository.load(new InfoId(command.getId())).flatMap(domain ->
+                columnScopeWriteGuard.backfillForUpdate(menuId, apiPath, command, domain)
+                        .then(Mono.defer(() -> {
+                            ProjectInfo projectInfo = new ProjectInfo(command.getTableName(), command.getPackageName(), command.getClassName(), command.getModuleName(), command.getProjectName());
+                            GenProjectInfoExtendInfo extendInfo = new GenProjectInfoExtendInfo(command.getRequestName());
+                            domain.update(projectInfo, extendInfo);
+                            return genProjectInfoDomainRepository.save(domain);
+                        }))).then();
     }
 
     public Mono<Void> delete(GenProjectInfoCommand command) {

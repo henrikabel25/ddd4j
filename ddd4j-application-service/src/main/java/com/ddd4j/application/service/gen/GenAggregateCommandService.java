@@ -1,6 +1,7 @@
 package com.ddd4j.application.service.gen;
 
 import com.ddd4j.application.service.gen.dto.GenAggregateCommand;
+import com.ddd4j.application.service.permissionColumn.ColumnScopeWriteGuard;
 import com.ddd4j.domain.gen.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -18,23 +19,37 @@ public class GenAggregateCommandService {
 
     private final WipeGenAggregateDomainService wipeGenAggregateDomainService;
 
-    public Mono<Long> create(GenAggregateCommand command) {
-        GenAggregateValueObject valueObject = new GenAggregateValueObject(command.getObjectName(), command.getObjectValue(), command.getObjectType());
-        GenAggregateExtendInfo extendInfo = new GenAggregateExtendInfo(command.getHasCreated());
+    private final ColumnScopeWriteGuard columnScopeWriteGuard;
 
-        GenAggregateDomain domain = aggregateDomainFactory.newInstance(new InfoId(command.getInfoId()), valueObject, extendInfo);
-        domain.create();
-        return genAggregateDomainRepository.save(domain);
+    public Mono<Long> create(GenAggregateCommand command) {
+        return create(command, null, null);
+    }
+
+    public Mono<Long> create(GenAggregateCommand command, Long menuId, String apiPath) {
+        return columnScopeWriteGuard.stripForCreate(menuId, apiPath, command)
+                .then(Mono.defer(() -> {
+                    GenAggregateValueObject valueObject = new GenAggregateValueObject(command.getObjectName(), command.getObjectValue(), command.getObjectType());
+                    GenAggregateExtendInfo extendInfo = new GenAggregateExtendInfo(command.getHasCreated());
+
+                    GenAggregateDomain domain = aggregateDomainFactory.newInstance(new InfoId(command.getInfoId()), valueObject, extendInfo);
+                    domain.create();
+                    return genAggregateDomainRepository.save(domain);
+                }));
     }
 
     public Mono<Void> update(GenAggregateCommand command) {
+        return update(command, null, null);
+    }
+
+    public Mono<Void> update(GenAggregateCommand command, Long menuId, String apiPath) {
         return genAggregateDomainRepository.load(new AggregateId(command.getId()))
-                .flatMap(domain -> {
-                    GenAggregateValueObject valueObject = new GenAggregateValueObject(command.getObjectName(), command.getObjectValue(), command.getObjectType());
-                    GenAggregateExtendInfo extendInfo = new GenAggregateExtendInfo(command.getHasCreated());
-                    domain.update(new InfoId(command.getInfoId()), valueObject, extendInfo);
-                    return genAggregateDomainRepository.save(domain);
-                }).then();
+                .flatMap(domain -> columnScopeWriteGuard.backfillForUpdate(menuId, apiPath, command, domain)
+                        .then(Mono.defer(() -> {
+                            GenAggregateValueObject valueObject = new GenAggregateValueObject(command.getObjectName(), command.getObjectValue(), command.getObjectType());
+                            GenAggregateExtendInfo extendInfo = new GenAggregateExtendInfo(command.getHasCreated());
+                            domain.update(new InfoId(command.getInfoId()), valueObject, extendInfo);
+                            return genAggregateDomainRepository.save(domain);
+                        }))).then();
     }
 
     public Mono<Void> wipe(List<Long> ids) {

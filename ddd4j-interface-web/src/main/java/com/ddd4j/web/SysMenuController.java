@@ -54,13 +54,15 @@ public class SysMenuController {
     }
 
     @PostMapping("/create")
-    public Mono<ApiResponse> create(@RequestBody SysMenuCommand command) {
-        return ApiResponse.ok(sysMenuCommandService.create(command));
+    public Mono<ApiResponse> create(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+                                    @RequestBody SysMenuCommand command) {
+        return ApiResponse.ok(sysMenuCommandService.create(command, menuId, "/sys/menu/create"));
     }
 
     @PutMapping("/update")
-    public Mono<ApiResponse> update(@RequestBody SysMenuCommand command) {
-        return ApiResponse.ok(sysMenuCommandService.update(command));
+    public Mono<ApiResponse> update(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+                                    @RequestBody SysMenuCommand command) {
+        return ApiResponse.ok(sysMenuCommandService.update(command, menuId, "/sys/menu/update"));
     }
 
     @PostMapping("/delete")

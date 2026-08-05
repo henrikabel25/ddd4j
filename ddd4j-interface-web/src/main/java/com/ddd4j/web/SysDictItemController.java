@@ -34,13 +34,15 @@ public class SysDictItemController {
     }
 
     @PostMapping("/create")
-    public Mono<ApiResponse> create(@RequestBody SysDictItemCommand command) {
-        return ApiResponse.ok(sysDictItemCommandService.create(command));
+    public Mono<ApiResponse> create(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+                                    @RequestBody SysDictItemCommand command) {
+        return ApiResponse.ok(sysDictItemCommandService.create(command, menuId, "/sys/dict/item/create"));
     }
 
     @PutMapping("/update")
-    public Mono<ApiResponse> update(@RequestBody SysDictItemCommand command) {
-        return ApiResponse.ok(sysDictItemCommandService.update(command));
+    public Mono<ApiResponse> update(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+                                    @RequestBody SysDictItemCommand command) {
+        return ApiResponse.ok(sysDictItemCommandService.update(command, menuId, "/sys/dict/item/update"));
     }
 
     @PostMapping("/delete")
