@@ -38,6 +38,7 @@ public class SysMenuView implements Serializable {
 
     private Boolean menuStatus;
 
+    @JsonSerialize(using = ToStringSerializer.class)
     private Long deptId;
 
     private Boolean deleteStatus;

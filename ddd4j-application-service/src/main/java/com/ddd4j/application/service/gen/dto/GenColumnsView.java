@@ -1,5 +1,7 @@
 package com.ddd4j.application.service.gen.dto;
 
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -11,8 +13,10 @@ import java.io.Serializable;
 @AllArgsConstructor
 public class GenColumnsView implements Serializable {
 
+    @JsonSerialize(using = ToStringSerializer.class)
     private Long id;
 
+    @JsonSerialize(using = ToStringSerializer.class)
     private Long infoId;
 
     private String propColumnKey;
@@ -27,6 +31,7 @@ public class GenColumnsView implements Serializable {
 
     private String propJavaType;
 
+    @JsonSerialize(using = ToStringSerializer.class)
     private Long propDictId;
 
     private String propDictStr;

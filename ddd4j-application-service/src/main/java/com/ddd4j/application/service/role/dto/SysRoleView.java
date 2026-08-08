@@ -22,6 +22,7 @@ public class SysRoleView implements Serializable {
 
     private Boolean ownerStatus;
 
+    @JsonSerialize(using = ToStringSerializer.class)
     private Long deptId;
 
     private Boolean deleteStatus;
