@@ -22,6 +22,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -56,14 +57,59 @@ public class PermissionColumnPreviewService {
 
     private Mono<PermissionColumnPreviewView> build(ColumnScopeResolver.UserSubjects subjects,
                                                     List<PermissionColumnRuleEntity> entities) {
-        PermissionColumnPreviewView view = new PermissionColumnPreviewView();
-        view.setUserId(subjects.userId());
-        view.setUsername(subjects.username());
-        view.setAdmin(subjects.admin());
-        if (entities.isEmpty()) {
-            view.setItems(List.of());
-            return Mono.just(view);
-        }
+        return loadSubjectProfile(subjects).flatMap(profile -> {
+            PermissionColumnPreviewView view = new PermissionColumnPreviewView();
+            view.setUserId(subjects.userId());
+            view.setUsername(subjects.username());
+            view.setAdmin(subjects.admin());
+            view.setSubjects(profile);
+            if (entities.isEmpty()) {
+                view.setItems(List.of());
+                return Mono.just(view);
+            }
+            return buildItems(subjects, entities, view);
+        });
+    }
+
+    /**
+     * 被预览用户的主体画像：全部角色名（sys_user_role → sys_role）+ 直属部门名（sys_dept）
+     * + 全部任职岗位名（sys_user_post → sys_post），按主体快照中的 id 顺序输出。
+     */
+    private Mono<PermissionColumnPreviewView.Subjects> loadSubjectProfile(ColumnScopeResolver.UserSubjects subjects) {
+        Mono<Map<Long, String>> roleNamesById = Flux.fromIterable(subjects.roleIds())
+                .flatMap(sysRoleRepository::findById)
+                .collectMap(SysRoleEntity::getId, SysRoleEntity::getRoleName);
+        Mono<String> deptName = subjects.deptId() == null
+                ? Mono.just("")
+                : r2dbcEntityTemplate.select(SysDeptEntity.class)
+                        .matching(Query.query(Criteria.where("id").is(subjects.deptId()).and("deleteStatus").is(false)))
+                        .one()
+                        .map(SysDeptEntity::getDeptName)
+                        .defaultIfEmpty("");
+        Mono<Map<Long, String>> postNamesById = Flux.fromIterable(subjects.postIds())
+                .flatMap(id -> r2dbcEntityTemplate.select(SysPostEntity.class)
+                        .matching(Query.query(Criteria.where("id").is(id).and("deleteStatus").is(false)))
+                        .one())
+                .collectMap(SysPostEntity::getId, SysPostEntity::getPostName);
+        return Mono.zip(roleNamesById, deptName, postNamesById)
+                .map(tuple -> {
+                    PermissionColumnPreviewView.Subjects profile = new PermissionColumnPreviewView.Subjects();
+                    profile.setRoleNames(subjects.roleIds().stream()
+                            .map(id -> tuple.getT1().get(id))
+                            .filter(Objects::nonNull)
+                            .toList());
+                    profile.setDeptNames(tuple.getT2().isEmpty() ? List.of() : List.of(tuple.getT2()));
+                    profile.setPostNames(subjects.postIds().stream()
+                            .map(id -> tuple.getT3().get(id))
+                            .filter(Objects::nonNull)
+                            .toList());
+                    return profile;
+                });
+    }
+
+    private Mono<PermissionColumnPreviewView> buildItems(ColumnScopeResolver.UserSubjects subjects,
+                                                         List<PermissionColumnRuleEntity> entities,
+                                                         PermissionColumnPreviewView view) {
         Map<Long, List<ColumnScopeResolver.ParsedRule>> rulesByMenu = entities.stream()
                 .map(columnScopeResolver::parseRule)
                 .collect(Collectors.groupingBy(ColumnScopeResolver.ParsedRule::menuId));

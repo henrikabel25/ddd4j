@@ -24,7 +24,23 @@ public class PermissionColumnPreviewView implements Serializable {
 
     private Boolean admin;
 
+    /**
+     * 被预览用户的主体画像：全部角色名、直属部门名（单个也放数组）、全部任职岗位名。
+     * admin=true 时照常返回。
+     */
+    private Subjects subjects;
+
     private List<Item> items;
+
+    @Data
+    public static class Subjects implements Serializable {
+
+        private List<String> roleNames;
+
+        private List<String> deptNames;
+
+        private List<String> postNames;
+    }
 
     @Data
     public static class Item implements Serializable {
