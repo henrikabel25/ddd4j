@@ -51,7 +51,8 @@ class SysUserPostCommandServiceTest {
         wipeSysUserPostByIdsDomainService = Mockito.mock(com.ddd4j.domain.user.WipeSysUserPostByIdsDomainService.class, defaultAnswer());
         deleteSysUserPostByIdsDomainService = Mockito.mock(com.ddd4j.domain.user.DeleteSysUserPostByIdsDomainService.class, defaultAnswer());
         restoreSysUserPostByIdsDomainService = Mockito.mock(com.ddd4j.domain.user.RestoreSysUserPostByIdsDomainService.class, defaultAnswer());
-        service = new SysUserPostCommandService(sysUserPostDomainRepository, sysUserPostRepository, sysUserPostDomainFactory, wipeSysUserPostByIdsDomainService, deleteSysUserPostByIdsDomainService, restoreSysUserPostByIdsDomainService);
+        com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper reactiveRedisCacheHelper = Mockito.mock(com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper.class, defaultAnswer());
+        service = new SysUserPostCommandService(sysUserPostDomainRepository, sysUserPostRepository, sysUserPostDomainFactory, wipeSysUserPostByIdsDomainService, deleteSysUserPostByIdsDomainService, restoreSysUserPostByIdsDomainService, reactiveRedisCacheHelper);
     }
 
     @Test

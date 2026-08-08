@@ -63,7 +63,13 @@ public class SysUserCommandService {
                         .then(Mono.defer(() -> {
                             Account account = new Account();
                             account.setUsername(new Username(command.getUsername()));
-                            account.setPassword(new Password(passwordEncoder.encode(domain.getAccount().getPassword().value())));
+                            // 密码：仅在提交了新的原始密码（白名单内且非空、非旧哈希）时重新编码；
+                            // 未提交/未变更/被列权限旧值回填时原样保留旧哈希，绝不再 encode（修复双重编码）。
+                            String oldHash = domain.getAccount().getPassword().value();
+                            String submitted = command.getPassword();
+                            account.setPassword(submitted == null || submitted.isBlank() || submitted.equals(oldHash)
+                                    ? new Password(oldHash)
+                                    : new Password(passwordEncoder.encode(submitted)));
                             account.setEmail(command.getEmail());
                             account.setPhone(command.getPhone());
                             account.setLockStatus(command.getLockStatus());
