@@ -39,7 +39,9 @@ import java.util.stream.Collectors;
  * 规则：ADMIN 角色豁免 = ALL（V14）；api 匹配不到按钮 = ALL（fail-open，V16）；
  * 按钮无规则或用户不命中任何规则 = ALL（D5，V1/V8）；命中规则 field_rules 取并集（V7），
  * 并集为空 = 无任何可见字段（V9，与"无规则=全部可见"严格区分）；
- * create 按钮无规则时兄弟兜底共用同页面 update 按钮的规则（V6）。
+ * create 按钮无规则时兄弟兜底共用同页面 update 按钮的规则（V6）；
+ * update/create 均无规则时继续兜底同页面 index 按钮的规则（BUG-C4：前端表单按 Index scope 隐藏字段，
+ * 写路径必须同口径拦截，否则受限用户编辑保存会把被隐藏字段清成 NULL；兜底链 create→update→index、update→index）。
  * 主体匹配口径（D13）：角色 = 用户全部角色交集；部门 = 用户直属 dept_id 精确相等（不递归子部门）；
  * 岗位 = 任职岗位交集（不展开子岗位）；用户 = id 相等；规则行内四列"或"关系。
  * 结果缓存 key：col:scope:{userId}:{pageMenuId}（页面级 ColumnScopePageCache，规则保存/级联时已统一失效 col:scope:*）。
@@ -56,6 +58,8 @@ public class ColumnScopeResolver {
     private static final String CREATE_PERMISSION_SUFFIX = ":create";
 
     private static final String UPDATE_PERMISSION_SUFFIX = ":update";
+
+    private static final String INDEX_PERMISSION_SUFFIX = ":index";
 
     private static final Duration CACHE_TTL = Duration.ofMinutes(30);
 
@@ -225,7 +229,7 @@ public class ColumnScopeResolver {
     }
 
     /**
-     * 页面级解析：加载页面全部按钮与这些按钮的规则，逐按钮计算结果（含 create 兄弟兜底），
+     * 页面级解析：加载页面全部按钮与这些按钮的规则，逐按钮计算结果（含 create/update 兄弟兜底），
      * 以按钮 api 为键输出页面缓存。
      */
     private Mono<ColumnScopePageCache> loadPageScopes(UserSubjects subjects, Long pageMenuId) {
@@ -258,17 +262,31 @@ public class ColumnScopeResolver {
         List<ParsedRule> updateRules = updateButton == null
                 ? List.of()
                 : rulesByMenu.getOrDefault(updateButton.getId(), List.of());
+        // update/create 均无规则时的兜底目标：同页面权限码形如 *:index 的按钮（BUG-C4）
+        SysMenuEntity indexButton = buttons.stream()
+                .filter(b -> b.getPermission() != null && b.getPermission().endsWith(INDEX_PERMISSION_SUFFIX))
+                .findFirst()
+                .orElse(null);
+        List<ParsedRule> indexRules = indexButton == null
+                ? List.of()
+                : rulesByMenu.getOrDefault(indexButton.getId(), List.of());
         Map<String, ColumnScopeResult> byApi = new LinkedHashMap<>();
         for (SysMenuEntity button : buttons) {
             String api = normalizeApi(button.getApi());
             if (api == null) {
                 continue;
             }
-            List<ParsedRule> ownRules = rulesByMenu.getOrDefault(button.getId(), List.of());
-            boolean createFallback = ownRules.isEmpty()
-                    && button.getPermission() != null
-                    && button.getPermission().endsWith(CREATE_PERMISSION_SUFFIX);
-            List<ParsedRule> effectiveRules = createFallback ? updateRules : ownRules;
+            String permission = button.getPermission();
+            List<ParsedRule> effectiveRules = rulesByMenu.getOrDefault(button.getId(), List.of());
+            // create 无规则时先兄弟兜底同页面 update（V6）
+            if (effectiveRules.isEmpty() && permission != null && permission.endsWith(CREATE_PERMISSION_SUFFIX)) {
+                effectiveRules = updateRules;
+            }
+            // update/create 均无规则时继续兜底同页面 index（BUG-C4：前端按 Index scope 隐藏字段，写路径同口径）
+            if (effectiveRules.isEmpty() && permission != null
+                    && (permission.endsWith(CREATE_PERMISSION_SUFFIX) || permission.endsWith(UPDATE_PERMISSION_SUFFIX))) {
+                effectiveRules = indexRules;
+            }
             List<ParsedRule> hits = effectiveRules.stream()
                     .filter(rule -> matches(rule, subjects))
                     .toList();
