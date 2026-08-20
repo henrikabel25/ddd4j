@@ -83,10 +83,6 @@ public enum ErrorCode {
     USER_POST_USER_ID_NULL(1700, "error.userPost.userId.null"),
     USER_POST_POST_ID_NULL(1701, "error.userPost.postId.null"),
 
-    EVENT_APPLY_METHOD_NOT_FOUND(1900, "error.event.applyMethod.notFound"),
-    EVENT_APPLY_METHOD_INVOKE_FAILED(1901, "error.event.applyMethod.invokeFailed"),
-    EVENT_TYPE_NOT_REGISTERED(1902, "error.event.type.notRegistered"),
-    EVENT_ENTITY_ID_NULL(1903, "error.event.entityId.null"),
     EVENT_JSON_SERIALIZE_FAILED(1904, "error.event.json.serializeFailed"),
     EVENT_JSON_DESERIALIZE_FAILED(1905, "error.event.json.deserializeFailed"),
 
