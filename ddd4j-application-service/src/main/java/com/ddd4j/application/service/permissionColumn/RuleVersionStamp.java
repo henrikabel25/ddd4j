@@ -7,8 +7,11 @@ import java.util.List;
 
 /**
  * 规则集合版本戳：格式为 {@code count:sum(version):max(update_time)} 三元组。
- * 语义：该按钮规则行发生任何增（count 变）、删（count 变）、改（version/update_time 变）都会改变戳值，
+ * 语义：参与比对的规则行集合发生任何增（count 变）、删（count 变）、改（version/update_time 变）都会改变戳值，
  * 用于 saveByMenu 乐观锁比对——入参戳与当前库内戳不一致即视为并发冲突。
+ * <p>坐标随 D1/D15/D18 收敛后，"集合"的口径是<b>同一 (页面, 实体组)</b> 下的规则行
+ * （{@code findByMenuIdAndEntityGroupAndDeleteStatus}），不再是整页、也不再是按钮：
+ * {@code ruleConsole} 逐组各给一份戳，{@code saveByMenu} 只锁自己那一组。
  */
 public final class RuleVersionStamp {
 

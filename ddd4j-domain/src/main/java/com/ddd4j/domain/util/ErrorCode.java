@@ -99,11 +99,14 @@ public enum ErrorCode {
     PERMISSION_COLUMN_SUBJECT_REQUIRED(1961, "error.permissionColumn.subject.required"),
     PERMISSION_COLUMN_SUBJECT_DUPLICATE(1962, "error.permissionColumn.subject.duplicate"),
     PERMISSION_COLUMN_FIELD_RULE_KEY_NULL(1963, "error.permissionColumn.fieldRule.key.null"),
-    PERMISSION_COLUMN_MENU_NOT_BUTTON(1964, "error.permissionColumn.menu.notButton"),
+    PERMISSION_COLUMN_MENU_NOT_PAGE(1964, "error.permissionColumn.menu.notPage"),
     PERMISSION_COLUMN_MENU_NOT_FOUND(1965, "error.permissionColumn.menu.notFound"),
     PERMISSION_COLUMN_NOT_FOUND(1966, "error.permissionColumn.notFound"),
     PERMISSION_COLUMN_VERSION_CONFLICT(1967, "error.permissionColumn.version.conflict"),
     PERMISSION_COLUMN_RULE_DUPLICATE(1968, "error.permissionColumn.rule.duplicate"),
+    PERMISSION_COLUMN_ENTITY_GROUP_INVALID(1969, "error.permissionColumn.entityGroup.invalid"),
+    PERMISSION_COLUMN_ENTITY_GROUP_NOT_ALLOWED(1970, "error.permissionColumn.entityGroup.notAllowed"),
+    PERMISSION_COLUMN_REQUIRED_FIELD_MISSING(1971, "error.permissionColumn.requiredField.missing"),
 
     ;
 

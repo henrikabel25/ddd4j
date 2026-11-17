@@ -11,7 +11,15 @@ public class PermissionColumnRuleCommand implements Serializable {
 
     private Long id;
 
+    /**
+     * 页面菜单 id（menu_type=2，D1 坐标收敛后不再填按钮 id）。
+     */
     private Long menuId;
+
+    /**
+     * 实体组：权限码前两段（如 {@code sys:user}、{@code gen:table}），规则的实际挂载粒度（D18）。
+     */
+    private String entityGroup;
 
     private List<Long> roleIds;
 
