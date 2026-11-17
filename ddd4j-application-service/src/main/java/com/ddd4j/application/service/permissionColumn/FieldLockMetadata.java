@@ -285,8 +285,7 @@ public class FieldLockMetadata {
 
     /**
      * pageId 一致性核对（只 warn，不裁剪）：就地按"权限码前两段"派生本页按钮组集合。
-     * 批 2 与 {@code EntityGroupResolver}（C-1）零文件交集，故这里是临时私有副本，
-     * 语义与其 {@code groupOfPermission} 逐字符一致；收敛由批 3 的 Agent 5 统一。
+     * 组名口径统一取自 {@link EntityGroupResolver#groupOfPermission(String)}（批 3 收敛，本类不再自带私有副本）。
      */
     private Mono<Void> checkGroupOnPage(Long pageId, String group) {
         if (pageId == null) {
@@ -297,7 +296,7 @@ public class FieldLockMetadata {
                         .and("menuType").is(3)
                         .and("deleteStatus").is(false)))
                 .all()
-                .map(button -> groupOfPermission(button.getPermission()))
+                .map(button -> EntityGroupResolver.groupOfPermission(button.getPermission()))
                 .filter(Objects::nonNull)
                 .any(group::equals)
                 .doOnNext(derived -> {
@@ -319,22 +318,5 @@ public class FieldLockMetadata {
         }
         String group = entityGroup.trim();
         return group.isEmpty() ? null : group;
-    }
-
-    /**
-     * 权限码前两段即组名：sys:user:list → "sys:user"；gen:table:edit → "gen:table"；
-     * 无权限码 / 段数不足 3 → null（不参与列权限，D3/D9 fail-open）。
-     */
-    private static String groupOfPermission(String permission) {
-        if (permission == null) {
-            return null;
-        }
-        String value = permission.trim();
-        int first = value.indexOf(':');
-        if (first <= 0 || first == value.length() - 1) {
-            return null;
-        }
-        int second = value.indexOf(':', first + 1);
-        return second < 0 ? null : value.substring(0, second);
     }
 }
