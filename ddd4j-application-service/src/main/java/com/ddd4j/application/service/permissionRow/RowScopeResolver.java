@@ -3,6 +3,7 @@ package com.ddd4j.application.service.permissionRow;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ddd4j.application.service.permissionMenu.MenuScopeValidator;
 import com.ddd4j.domain.auth.AuthUser;
 import com.ddd4j.domain.auth.ReactiveSecurityUtils;
 import com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper;
@@ -34,6 +35,10 @@ import java.util.stream.Collectors;
  * 规则：ADMIN 角色不限制；无任何授权行 = fail-closed 空结果；任一行四列全空 = ALL；
  * 否则四维度并集展开为可见用户名集合（deptIds / deptTreeIds 递归子部门 / postIds 不含子岗位 / userIds）。
  * 结果缓存 key：row:scope:{userId}:{menuId}（授权保存时已统一失效 row:scope:*）。
+ * <p>入口另挂菜单归属校验（D7，补 20260723 决策 9）：menuId 非页面节点或当前用户在其上无授权行 →
+ * fail-closed 空结果；校验在缓存键拼出之前完成，故非法 menuId 不会污染 row:scope:*。
+ * 合并/展开/create_by 口径（{@link #doResolve}、{@link #merge}、{@link #expandToUsernames}、
+ * {@link #createByInCriteria}）一律未改（需求 §10.3 红线）。
  */
 @Service
 @RequiredArgsConstructor
@@ -58,8 +63,11 @@ public class RowScopeResolver {
 
     private final ObjectMapper objectMapper;
 
+    private final MenuScopeValidator menuScopeValidator;
+
     /**
      * 解析当前登录用户在指定菜单的有效范围（带缓存）。
+     * <p>入口挂菜单归属校验（D7，补 20260723 决策 9 的漏实现）：经 {@code resolve(AuthUser, Long)} 落地。
      */
     public Mono<RowScopeResult> resolve(Long menuId) {
         return ReactiveSecurityUtils.getCurrentUser()
@@ -69,8 +77,29 @@ public class RowScopeResolver {
 
     /**
      * 解析指定用户在指定菜单的有效范围（带缓存，供生效预览复用）。
+     * <p><b>菜单归属校验（D7）</b>：上报的 menuId 必须是页面节点（menu_type=2）且当前用户在其上有
+     * {@code permission_row} 授权行，否则本方法直接返回 fail-closed 空结果（决策 9 原文），<b>不抛异常</b>。
+     * 校验在拼缓存键<b>之前</b>完成，非法 menuId 不进 {@code row:scope:} 缓存（缓存键格式与 TTL 未变）。
+     * <p>合法坐标上的判定与 {@link #doResolve} 同源（"无授权行"本来就等于空结果），因此本门禁
+     * 只收紧"目录/按钮/不存在/已删除 id"这一种输入——正是那条实测的放大绕过。
+     * <p>ADMIN 豁免沿用 {@link #doResolve} 首行口径（常量与表达式逐字符相同，V25"豁免不变"）：
+     * ADMIN 不进门禁，仍按 menuId 无关地返回 ALL（含 menuId 为 null / 非法的静态路由页与伪造头场景）。
      */
     public Mono<RowScopeResult> resolve(AuthUser authUser, Long menuId) {
+        List<String> roleCodes = authUser.getRoles();
+        if (roleCodes != null && roleCodes.contains(ADMIN_ROLE_CODE)) {
+            return loadCached(authUser, menuId);
+        }
+        return menuScopeValidator.validate(menuId)
+                .flatMap(valid -> valid
+                        ? loadCached(authUser, menuId)
+                        : Mono.just(RowScopeResult.empty()));
+    }
+
+    /**
+     * 缓存读取（原 {@code resolve(AuthUser, Long)} 的方法体，键格式与 TTL 一字未改）。
+     */
+    private Mono<RowScopeResult> loadCached(AuthUser authUser, Long menuId) {
         String key = CACHE_KEY_PREFIX + authUser.getUserId().value() + ":" + menuId;
         return reactiveRedisCacheHelper.getOrLoad(key, RowScopeResult.class, CACHE_TTL,
                 () -> doResolve(authUser, menuId));
