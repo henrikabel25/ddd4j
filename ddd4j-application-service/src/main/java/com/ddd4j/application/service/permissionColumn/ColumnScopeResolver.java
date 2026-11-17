@@ -3,6 +3,7 @@ package com.ddd4j.application.service.permissionColumn;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ddd4j.application.service.permissionMenu.MenuScopeValidator;
 import com.ddd4j.domain.auth.ReactiveSecurityUtils;
 import com.ddd4j.domain.permissionColumn.PermissionColumnRuleBasicInfo;
 import com.ddd4j.domain.user.exception.UserNotFoundException;
@@ -25,26 +26,68 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * 列级范围解析（Permission 上下文 OHS）：给定 (用户, 页面menuId, api路径) 解析有效可见字段。
- * 规则：ADMIN 角色豁免 = ALL（V14）；api 匹配不到按钮 = ALL（fail-open，V16）；
- * 按钮无规则或用户不命中任何规则 = ALL（D5，V1/V8）；命中规则 field_rules 取并集（V7），
- * 并集为空 = 无任何可见字段（V9，与"无规则=全部可见"严格区分）；
- * create 按钮无规则时兄弟兜底共用同页面 update 按钮的规则（V6）；
- * update/create 均无规则时继续兜底同页面 index 按钮的规则（BUG-C4：前端表单按 Index scope 隐藏字段，
- * 写路径必须同口径拦截，否则受限用户编辑保存会把被隐藏字段清成 NULL；兜底链 create→update→index、update→index）。
- * 主体匹配口径（D13）：角色 = 用户全部角色交集；部门 = 用户直属 dept_id 精确相等（不递归子部门）；
- * 岗位 = 任职岗位交集（不展开子岗位）；用户 = id 相等；规则行内四列"或"关系。
- * 结果缓存 key：col:scope:{userId}:{pageMenuId}（页面级 ColumnScopePageCache，规则保存/级联时已统一失效 col:scope:*）。
+ * 列级范围解析（Permission 上下文 OHS，核心子域 2 + 支撑子域 12）。
+ * <p><b>坐标 = 页面 × 实体组（D1/D4/D18）</b>：{@code (userId, pageMenuId)} 一次解析出该页面
+ * <b>各个实体组</b>的白名单（页面级缓存 {@link ColumnScopePageCache}：{@code apiGroupIndex} + {@code byGroup}）；
+ * 运行期拿请求 api 只做一件事——在本页 {@code apiGroupIndex} 里定位它属于哪个组，然后取该组结果。
+ * <b>api 不再是定位按钮的坐标</b>（D4 取代旧 D4），也不再需要靠后缀推断。
+ *
+ * <h2>规则来源</h2>
+ * 取 {@code permission_column} 里 {@code menu_id = 页面 id} 的规则行（DDL D2 后菜单坐标即页面），
+ * 按 {@code entity_group} 分桶，再与用户主体匹配（匹配口径 D13 不变：角色交集 / 直属 dept 精确相等 /
+ * 岗位交集 / 用户 id，<b>行内四列"或"</b>），命中规则的 {@code field_rules} <b>取并集</b>（V5/V7）。
+ *
+ * <h2>判定表</h2>
+ * <ul>
+ *   <li>ADMIN 豁免 = ALL（V14/V25）。该短路排在<b>任何菜单门禁之前</b>，与行侧 {@code RowScopeResolver} 首行同源；
+ *       {@link MenuScopeValidator#validate(Long)} 对 ADMIN 判 {@code false}，所以列侧只用它的
+ *       {@link MenuScopeValidator#isPageNode(Long)}（节点类型是客观事实，不含角色语义）。</li>
+ *   <li>页面无规则 / 某组无规则 / 用户不命中该组任何规则 = 该组 ALL（fail-open，D9/V1/V2）。</li>
+ *   <li>命中规则但并集为空 = <b>无任何可见字段</b>（{@code all=false} + 空集，V4/V9）。
+ *       与上一条在代码里靠 {@code all} 位区分：{@link #merge} 无命中返回 {@link ColumnScopeResult#all()}
+ *       （{@code all=true}），有命中而白名单为空返回 {@link ColumnScopeResult#of}（{@code all=false}）。</li>
+ *   <li>api 不属于本页（跨页共享接口，E7）/ api 定位不到组 / api 规范化不出 = ALL
+ *       —— 这就是 D5 的共享接口豁免与 V16 的 fail-open，同一个判定点，下拉/树/选择器与权限控制台自举安全（V12/V13）。</li>
+ *   <li>非法或缺失 {@code pageMenuId} → <b>D7 列侧兜底</b>：{@link EntityGroupResolver#resolveByApi(String)}
+ *       按 api 反查真实所属 {@code (页面, 组)} 再解析（E3 单值可行）；反查不到唯一归属才 fail-open ALL。
+ *       列侧<b>不</b>套用行侧那套 fail-closed（那是决策 9 在 {@code RowScopeResolver} 入口的行为，§10.3 口径分列）。
+ *       反查发生在拼缓存键<b>之前</b>，伪造的按钮/目录 id 不会污染 {@code col:scope:*}。</li>
+ *   <li>规则行的 {@code entity_group} 不在本页派生组集合内 = 孤儿组（权限码被改动，D3）→ 该规则运行期一律忽略
+ *       = fail-open（D9 同口径）；{@code entity_group} 为 NULL/空白（DDL {@code DEFAULT ''} 历史行）同样忽略。</li>
+ *   <li>解析链路任何异常 = ALL（D5/D9/V16，{@link #resolve(Long, String)} 收口）。</li>
+ * </ul>
+ *
+ * <h2>已废除的旧口径（D8，本类不再出现）</h2>
+ * 删除 {@code endsWith(":create"/":update"/":index")} 判定、{@code findFirst()} 取兄弟按钮、
+ * create→update→index 兜底链（旧 V6 与 BUG-C4 那套追加规则）。废除后不会退回"写路径看不到规则"的老 bug：
+ * 同一实体的 index/create/update/recycle 按钮按权限码前两段落在<b>同一个组</b>，
+ * 组白名单只有一份，读路径与写路径天然同口径（D10），V16/V19 由坐标本身保证，而不是靠兜底链猜按钮。
+ *
+ * <h2>缓存（D14）</h2>
+ * key {@code col:scope:{userId}:{pageMenuId}}、TTL 30min、失效面（规则保存 / 菜单 / 角色 / 部门 / 岗位 / 用户级联
+ * 统一 {@code col:scope:*}）全部不变；只有值结构从 {@code byApi} 换成 {@code apiGroupIndex} + {@code byGroup}。
+ * 旧形态值安全丢弃：形态检查不通过就当未命中，回源重算并覆盖该键，不抛异常（详见 {@link ColumnScopePageCache}）。
+ *
+ * <h2>公开签名（批 4 消费方依赖，勿改）</h2>
+ * {@link #resolve(Long, String)}（{@code ColumnResponseFilter}、{@code ColumnScopeWriteGuard}）、
+ * {@link #resolve(UserSubjects, Long, String)}（{@code PermissionColumnPreviewService}）、
+ * {@link #loadSubjects(Long)}、{@link #matches(ParsedRule, UserSubjects)}、{@link #merge(List)}、
+ * {@link #parseRule(PermissionColumnRuleEntity)}、{@link #loadRulesByMenuIds(List)}、
+ * {@link #loadMenusByIds(Set)}、{@link #normalizeApi(String)} 以及 {@link UserSubjects}/{@link ParsedRule}。
+ * 其中 {@link #normalizeApi(String)} 只做一行委托（单一入口收敛到 {@link EntityGroupResolver#normalizeApi(String)}）。
  */
 @Slf4j
 @Service
@@ -54,12 +97,6 @@ public class ColumnScopeResolver {
     public static final String CACHE_KEY_PREFIX = "col:scope:";
 
     private static final String ADMIN_ROLE_CODE = "ADMIN";
-
-    private static final String CREATE_PERMISSION_SUFFIX = ":create";
-
-    private static final String UPDATE_PERMISSION_SUFFIX = ":update";
-
-    private static final String INDEX_PERMISSION_SUFFIX = ":index";
 
     private static final Duration CACHE_TTL = Duration.ofMinutes(30);
 
@@ -79,6 +116,10 @@ public class ColumnScopeResolver {
 
     private final ObjectMapper objectMapper;
 
+    private final EntityGroupResolver entityGroupResolver;
+
+    private final MenuScopeValidator menuScopeValidator;
+
     /**
      * 授权主体快照：用户 id/用户名 + 全部角色（id 与 code）+ 直属部门 id + 任职岗位 id + 是否 ADMIN。
      */
@@ -88,6 +129,8 @@ public class ColumnScopeResolver {
 
     /**
      * 解析后的规则行：四个主体列与 field_rules 均已从 JSON 列解析为集合。
+     * <p>{@code menuId} 的语义随 D1 变为<b>页面</b>菜单 id（menu_type=2）；实体组不在本记录里，
+     * 由 {@link PermissionColumnRuleEntity#getEntityGroup()} 在分桶时读取（保持本 record 签名不变，批 4 零改动）。
      */
     public record ParsedRule(Long id, Long menuId, List<Long> roleIds, List<Long> deptIds,
                              List<Long> postIds, List<Long> userIds,
@@ -95,8 +138,15 @@ public class ColumnScopeResolver {
     }
 
     /**
+     * 本次请求解析出的页面坐标：页面 id + 可选的组覆盖。
+     * {@code group} 非空只出现在 D7 反查兜底（{@code api} 的归属组由 {@code sys_menu} 直接给出，不再查本页索引）。
+     */
+    private record PageTarget(Long pageId, String group) {
+    }
+
+    /**
      * 解析当前登录用户在指定页面/接口下的可见字段（带缓存）。
-     * 运行时读路径入口：任何解析异常一律 fail-open 返回 ALL（D5）。
+     * 运行时读/写路径入口：任何解析异常一律 fail-open 返回 ALL（D5/D9/V16）。
      */
     public Mono<ColumnScopeResult> resolve(Long pageMenuId, String apiPath) {
         return ReactiveSecurityUtils.getCurrentUser()
@@ -111,23 +161,21 @@ public class ColumnScopeResolver {
 
     /**
      * 解析指定主体快照在指定页面/接口下的可见字段（带缓存，供生效预览复用）。
+     * <p>顺序即口径：ADMIN 短路 → 定位页面坐标（必要时 D7 反查）→ 页面级缓存 → api 定位组 → 取该组结果。
      */
     public Mono<ColumnScopeResult> resolve(UserSubjects subjects, Long pageMenuId, String apiPath) {
-        if (subjects == null || subjects.admin() || pageMenuId == null) {
+        if (subjects == null || subjects.admin()) {
             return Mono.just(ColumnScopeResult.all());
         }
-        String key = CACHE_KEY_PREFIX + subjects.userId() + ":" + pageMenuId;
         String api = normalizeApi(apiPath);
-        return reactiveRedisCacheHelper.getOrLoad(key, ColumnScopePageCache.class, CACHE_TTL,
-                        () -> loadPageScopes(subjects, pageMenuId))
-                .map(cache -> {
-                    if (api == null || cache.getByApi() == null) {
-                        return ColumnScopeResult.all();
-                    }
-                    ColumnScopeResult result = cache.getByApi().get(api);
-                    return result != null ? result : ColumnScopeResult.all();
-                })
-                .defaultIfEmpty(ColumnScopeResult.all());
+        return resolveTarget(pageMenuId, api)
+                .flatMap(target -> resolveWithCache(subjects, target, api))
+                .defaultIfEmpty(ColumnScopeResult.all())
+                .onErrorResume(e -> {
+                    log.warn("column scope resolve failed, fail-open ALL: userId={}, pageMenuId={}, cause={}",
+                            subjects.userId(), pageMenuId, e.getMessage());
+                    return Mono.just(ColumnScopeResult.all());
+                });
     }
 
     /**
@@ -163,7 +211,7 @@ public class ColumnScopeResolver {
     }
 
     /**
-     * 主体匹配：规则行内四列"或"关系，任一维度命中即匹配。
+     * 主体匹配：规则行内四列"或"关系，任一维度命中即匹配（D13 口径不变：部门精确相等不递归、岗位不展开子岗位）。
      */
     public boolean matches(ParsedRule rule, UserSubjects subjects) {
         if (rule == null || subjects == null) {
@@ -182,7 +230,8 @@ public class ColumnScopeResolver {
     }
 
     /**
-     * 合并命中规则：无命中 = ALL（fail-open）；否则 field_rules 的 key 取并集（并集可能为空 = 无任何可见字段）。
+     * 合并命中规则：无命中 = ALL（fail-open，V1/V2）；否则 field_rules 的 key 取并集
+     * （并集为空 = 无任何可见字段，V4/V9，与"无命中"靠 {@code all} 位严格区分）。
      * 供运行时解析与生效预览复用。
      */
     public ColumnScopeResult merge(List<ParsedRule> hits) {
@@ -201,7 +250,7 @@ public class ColumnScopeResolver {
     }
 
     /**
-     * 解析规则行 JSON 列（NULL/空白 = 空集合）。
+     * 解析规则行 JSON 列（NULL/空白 = 空集合）。实体组不在返回记录里，分桶时直接读实体的 {@code entityGroup}。
      */
     public ParsedRule parseRule(PermissionColumnRuleEntity entity) {
         return new ParsedRule(entity.getId(), entity.getMenuId(), parseIds(entity.getRoleIds()),
@@ -210,89 +259,122 @@ public class ColumnScopeResolver {
     }
 
     /**
-     * api 路径规范化：剥离可能的 HTTP 方法前缀（如 "GET /sys/user/index" → "/sys/user/index"）。
-     * sys_menu.api 实际数据为纯路径（无方法前缀），此处仅做容错。
+     * api 路径规范化：单一实现已收敛到 {@link EntityGroupResolver#normalizeApi(String)}（批 3 收敛项），
+     * 本方法仅保留为批 4 消费方（{@code ColumnResponseFilter}/{@code ColumnScopeWriteGuard}/
+     * {@code PermissionColumnPreviewService}）的兼容入口。
      */
     public String normalizeApi(String apiPath) {
-        if (apiPath == null) {
-            return null;
-        }
-        String path = apiPath.trim();
-        if (path.isEmpty()) {
-            return null;
-        }
-        int space = path.indexOf(' ');
-        if (space > 0 && path.substring(0, space).matches("(?i)GET|POST|PUT|DELETE|PATCH")) {
-            path = path.substring(space + 1).trim();
-        }
-        return path;
+        return EntityGroupResolver.normalizeApi(apiPath);
     }
 
     /**
-     * 页面级解析：加载页面全部按钮与这些按钮的规则，逐按钮计算结果（含 create/update 兄弟兜底），
-     * 以按钮 api 为键输出页面缓存。
+     * 页面级解析（D14 新值结构）：本页派生的 {@code api → 组} 索引 + 逐组白名单。
+     * <p>规则只按<b>页面 id</b> 取（不再遍历按钮取规则），组名来自规则行的 {@code entity_group}；
+     * 输出对<b>每个派生组</b>都建一条结果（无规则/不命中即 ALL），使运行期"api → 组 → 结果"是一次纯查表。
      */
     private Mono<ColumnScopePageCache> loadPageScopes(UserSubjects subjects, Long pageMenuId) {
-        return r2dbcEntityTemplate.select(SysMenuEntity.class)
-                .matching(Query.query(Criteria.where("parentId").is(pageMenuId)
-                        .and("menuType").is(3).and("deleteStatus").is(false)))
-                .all()
-                .collectList()
-                .flatMap(buttons -> {
-                    if (buttons.isEmpty()) {
-                        return Mono.just(new ColumnScopePageCache(Map.of()));
+        return entityGroupResolver.apiGroupIndex(pageMenuId)
+                .flatMap(apiGroupIndex -> {
+                    Set<String> derivedGroups = new TreeSet<>(apiGroupIndex.values());
+                    if (derivedGroups.isEmpty()) {
+                        return Mono.just(new ColumnScopePageCache(Map.of(), Map.of()));
                     }
-                    List<Long> buttonIds = buttons.stream().map(SysMenuEntity::getId).toList();
-                    return permissionColumnRuleRepository.findByMenuIdInAndDeleteStatus(buttonIds, false)
+                    return permissionColumnRuleRepository.findByMenuIdInAndDeleteStatus(List.of(pageMenuId), false)
                             .collectList()
-                            .map(entities -> buildPageCache(subjects, buttons, entities));
+                            .map(entities -> buildPageCache(subjects, apiGroupIndex, derivedGroups, entities));
                 });
     }
 
-    private ColumnScopePageCache buildPageCache(UserSubjects subjects, List<SysMenuEntity> buttons,
+    private ColumnScopePageCache buildPageCache(UserSubjects subjects, Map<String, String> apiGroupIndex,
+                                                Set<String> derivedGroups,
                                                 List<PermissionColumnRuleEntity> entities) {
-        Map<Long, List<ParsedRule>> rulesByMenu = entities.stream()
-                .map(this::parseRule)
-                .collect(Collectors.groupingBy(ParsedRule::menuId));
-        // create 兄弟兜底的目标：同页面权限码形如 *:update 的按钮（D3/V6）
-        SysMenuEntity updateButton = buttons.stream()
-                .filter(b -> b.getPermission() != null && b.getPermission().endsWith(UPDATE_PERMISSION_SUFFIX))
-                .findFirst()
-                .orElse(null);
-        List<ParsedRule> updateRules = updateButton == null
-                ? List.of()
-                : rulesByMenu.getOrDefault(updateButton.getId(), List.of());
-        // update/create 均无规则时的兜底目标：同页面权限码形如 *:index 的按钮（BUG-C4）
-        SysMenuEntity indexButton = buttons.stream()
-                .filter(b -> b.getPermission() != null && b.getPermission().endsWith(INDEX_PERMISSION_SUFFIX))
-                .findFirst()
-                .orElse(null);
-        List<ParsedRule> indexRules = indexButton == null
-                ? List.of()
-                : rulesByMenu.getOrDefault(indexButton.getId(), List.of());
-        Map<String, ColumnScopeResult> byApi = new LinkedHashMap<>();
-        for (SysMenuEntity button : buttons) {
-            String api = normalizeApi(button.getApi());
-            if (api == null) {
+        Map<String, List<ParsedRule>> rulesByGroup = new TreeMap<>();
+        for (PermissionColumnRuleEntity entity : entities) {
+            String group = normalizeGroup(entity.getEntityGroup());
+            if (group == null || entityGroupResolver.isOrphanGroup(group, derivedGroups)) {
+                // 孤儿组（D3）/ entity_group 为空的历史行（DDL DEFAULT ''）：运行期 fail-open（D9），不参与任何组的并集
+                log.debug("页面 {} 的规则 {} 归属实体组 {}（不在本页派生组集合中），按孤儿组忽略",
+                        entity.getMenuId(), entity.getId(), group);
                 continue;
             }
-            String permission = button.getPermission();
-            List<ParsedRule> effectiveRules = rulesByMenu.getOrDefault(button.getId(), List.of());
-            // create 无规则时先兄弟兜底同页面 update（V6）
-            if (effectiveRules.isEmpty() && permission != null && permission.endsWith(CREATE_PERMISSION_SUFFIX)) {
-                effectiveRules = updateRules;
-            }
-            // update/create 均无规则时继续兜底同页面 index（BUG-C4：前端按 Index scope 隐藏字段，写路径同口径）
-            if (effectiveRules.isEmpty() && permission != null
-                    && (permission.endsWith(CREATE_PERMISSION_SUFFIX) || permission.endsWith(UPDATE_PERMISSION_SUFFIX))) {
-                effectiveRules = indexRules;
-            }
-            List<ParsedRule> hits = effectiveRules.stream()
+            rulesByGroup.computeIfAbsent(group, key -> new ArrayList<>()).add(parseRule(entity));
+        }
+        Map<String, ColumnScopeResult> byGroup = new LinkedHashMap<>();
+        for (String group : derivedGroups) {
+            List<ParsedRule> hits = rulesByGroup.getOrDefault(group, List.of()).stream()
                     .filter(rule -> matches(rule, subjects))
                     .toList();
-            byApi.put(api, merge(hits));
+            byGroup.put(group, merge(hits));
         }
-        return new ColumnScopePageCache(byApi);
+        return new ColumnScopePageCache(new LinkedHashMap<>(apiGroupIndex), byGroup);
+    }
+
+    /**
+     * 页面坐标定位：上报的 menuId 是存活页面就直接用它（此时 api 不属于本页 = D5 豁免，不反查，
+     * 否则跨页共享接口会被"接口所属页面"的规则剔坏，E7/V12/V13）；
+     * 缺失或非页面节点才走 D7 反查；反查不到唯一归属返回空 Mono（调用方 fail-open ALL）。
+     */
+    private Mono<PageTarget> resolveTarget(Long pageMenuId, String api) {
+        if (pageMenuId == null) {
+            return targetFromApi(api);
+        }
+        return menuScopeValidator.isPageNode(pageMenuId)
+                .flatMap(isPageNode -> isPageNode
+                        ? Mono.just(new PageTarget(pageMenuId, null))
+                        : targetFromApi(api));
+    }
+
+    private Mono<PageTarget> targetFromApi(String api) {
+        return entityGroupResolver.resolveByApi(api)
+                .map(owner -> {
+                    log.debug("pageMenuId 非法或缺失，按 api {} 反查页面 {} 实体组 {} 解析（D7）",
+                            api, owner.pageId(), owner.entityGroup());
+                    return new PageTarget(owner.pageId(), owner.entityGroup());
+                });
+    }
+
+    /**
+     * 页面级缓存读取 + 旧值兼容：形态不合规（旧 {@code byApi} 值、或新字段为 null）一律按<b>缓存未命中</b>处理，
+     * 回源重算并覆盖该键；覆盖失败也只影响性能，不影响本次结果。
+     */
+    private Mono<ColumnScopeResult> resolveWithCache(UserSubjects subjects, PageTarget target, String api) {
+        String key = CACHE_KEY_PREFIX + subjects.userId() + ":" + target.pageId();
+        return reactiveRedisCacheHelper.getOrLoad(key, ColumnScopePageCache.class, CACHE_TTL,
+                        () -> loadPageScopes(subjects, target.pageId()))
+                .flatMap(cache -> isCurrentShape(cache)
+                        ? Mono.just(selectGroup(cache, target, api))
+                        : reloadAfterStaleCache(key, subjects, target, api));
+    }
+
+    private Mono<ColumnScopeResult> reloadAfterStaleCache(String key, UserSubjects subjects, PageTarget target,
+                                                          String api) {
+        log.warn("缓存 {} 的值不是当前形态（旧 byApi 值或字段缺失），按缓存未命中回源重算并覆盖", key);
+        return loadPageScopes(subjects, target.pageId())
+                .flatMap(fresh -> reactiveRedisCacheHelper.setCache(key, fresh, CACHE_TTL)
+                        .thenReturn(selectGroup(fresh, target, api))
+                        .onErrorResume(e -> {
+                            log.warn("回算结果写回缓存失败，本次仍返回回算结果：key={}, cause={}", key, e.getMessage());
+                            return Mono.just(selectGroup(fresh, target, api));
+                        }));
+    }
+
+    private static boolean isCurrentShape(ColumnScopePageCache cache) {
+        return cache != null && cache.getApiGroupIndex() != null && cache.getByGroup() != null;
+    }
+
+    /**
+     * api → 实体组 → 该组结果；定位不到组（含共享接口豁免、api 为空、孤儿组）一律 ALL（D5/D9/V16）。
+     */
+    private static ColumnScopeResult selectGroup(ColumnScopePageCache cache, PageTarget target, String api) {
+        String group = target.group();
+        if (group == null) {
+            group = api == null ? null : cache.getApiGroupIndex().get(api);
+        }
+        if (group == null) {
+            return ColumnScopeResult.all();
+        }
+        ColumnScopeResult result = cache.getByGroup().get(group);
+        return result != null ? result : ColumnScopeResult.all();
     }
 
     private List<Long> parseIds(String json) {
@@ -318,7 +400,19 @@ public class ColumnScopeResolver {
     }
 
     /**
-     * 收集页面全部规则（按按钮分组），供生效预览按父页面组装卡片。
+     * 实体组名规范化：trim 后空白视为"未配组"（DDL {@code entity_group DEFAULT ''} 的历史行），返回 null。
+     * 比较一律精确相等（{@code gen:column} 与 {@code gen:columns} 是两组，禁止 contains/前缀）。
+     */
+    private static String normalizeGroup(String entityGroup) {
+        if (entityGroup == null) {
+            return null;
+        }
+        String group = entityGroup.trim();
+        return group.isEmpty() ? null : group;
+    }
+
+    /**
+     * 收集页面全部规则（按页面 id 分组），供生效预览/配置台按页面组装卡片。
      */
     public Mono<Map<Long, List<ParsedRule>>> loadRulesByMenuIds(List<Long> menuIds) {
         if (menuIds == null || menuIds.isEmpty()) {
@@ -332,7 +426,7 @@ public class ColumnScopeResolver {
     }
 
     /**
-     * 按 id 逐条加载按钮菜单（供生效预览翻译按钮名称/api/权限码）。
+     * 按 id 逐条加载菜单节点（供生效预览翻译名称/api/权限码）。
      */
     public Mono<Map<Long, SysMenuEntity>> loadMenusByIds(Set<Long> menuIds) {
         if (menuIds == null || menuIds.isEmpty()) {

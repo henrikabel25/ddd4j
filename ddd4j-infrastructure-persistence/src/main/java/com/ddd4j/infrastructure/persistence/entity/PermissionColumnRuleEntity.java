@@ -18,6 +18,13 @@ public class PermissionColumnRuleEntity {
     @Column("menu_id")
     private Long menuId;
 
+    /**
+     * 实体组（DDL D2 新增列，权限码前两段，如 {@code sys:user}、{@code gen:table}）：
+     * 列范围解析按 (页面 menu_id, entity_group) 分桶，故映射必须到此为止——规则的写入与校验归批 4 Agent 6。
+     */
+    @Column("entity_group")
+    private String entityGroup;
+
     @Id
     @IdGenerate
     @Column("id")
