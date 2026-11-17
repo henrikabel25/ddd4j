@@ -39,7 +39,7 @@ public class PermissionColumnRuleDomainRepositoryImpl implements PermissionColum
 
             domain.setPermissionColumnRuleId(new PermissionColumnRuleId(e.getId()));
 
-            domain.setPermissionColumnRuleBasicInfo(new PermissionColumnRuleBasicInfo(e.getMenuId(),
+            domain.setPermissionColumnRuleBasicInfo(new PermissionColumnRuleBasicInfo(e.getMenuId(), e.getEntityGroup(),
                     readIds(e.getRoleIds()), readIds(e.getDeptIds()), readIds(e.getPostIds()), readIds(e.getUserIds()),
                     readFieldRules(e.getFieldRules())));
 
@@ -62,6 +62,10 @@ public class PermissionColumnRuleDomainRepositoryImpl implements PermissionColum
         entity.setId(Optional.ofNullable(domain.getPermissionColumnRuleId()).map(PermissionColumnRuleId::value).orElse(null));
 
         entity.setMenuId(domain.getPermissionColumnRuleBasicInfo().menuId());
+        // entity_group 必须显式写值：列是 NOT NULL DEFAULT ''，一旦留空会被运行期解析当"未配组/孤儿组"忽略
+        // （ColumnScopeResolver.buildPageCache），规则存了却不生效、不报错、不剔列 —— 静默失效。
+        // 值对象已拒绝空白/畸形组名，故这里取到的必是非空组；也不能写 NULL（MySQL 直接 ERROR 1048）。
+        entity.setEntityGroup(domain.getPermissionColumnRuleBasicInfo().entityGroup());
         entity.setRoleIds(writeIds(domain.getPermissionColumnRuleBasicInfo().roleIds()));
         entity.setDeptIds(writeIds(domain.getPermissionColumnRuleBasicInfo().deptIds()));
         entity.setPostIds(writeIds(domain.getPermissionColumnRuleBasicInfo().postIds()));
