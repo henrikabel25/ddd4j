@@ -74,11 +74,10 @@ import java.util.Set;
 public class FieldLockMetadata {
 
     /**
-     * D6 结构字段豁免：硬编码常量，任何组、任何页面都不许剔除（剔了树/行操作/乐观锁就坏）。
-     * 取代旧 D10"含 id 全部可配、风险自担"。
+     * D6 结构字段豁免，清单单一来源已收敛到 {@link ColumnInventoryScanner#STRUCT_FIELDS}（本期序号 2 的改动），
+     * 这里只是转发常量，原有引用点（读侧、写侧守卫、配置台）不必改第二份。
      */
-    public static final Set<String> STRUCT_FIELDS = Set.of(
-            "id", "parentId", "children", "hasChildren", "version", "deleteStatus");
+    public static final Set<String> STRUCT_FIELDS = ColumnInventoryScanner.STRUCT_FIELDS;
 
     /**
      * 组名（权限码前两段）→ 承载该组数据的物理表。显式常量映射，实测库表名核对（本库无 sys_table/sys_table_column）。
@@ -86,7 +85,7 @@ public class FieldLockMetadata {
      * 无元数据 → 空候选，由前端降级为探测 + 手工补录。
      * 本表用途：①组坐标与物理落点的权威声明（供 Agent 5/6/9 对齐口径）②与生成器登记行做表名交叉核对
      * （不一致只 warn，见 {@link #moduleInfoIds(String)}）；必填字段另有两条来源（D11 双轨）：
-     * 登记模块走 gen_columns，内置组走 {@link #BUILTIN_REQUIRED_FIELDS}。
+     * 登记模块走 gen_columns，内置组走 {@link ColumnInventoryScanner#builtinRequired(String)}。
      * 覆盖实测 13 页 / 17 组中的 16 组，另加生成器下一个产物 testColumn:testColumn（V27 预置）；
      * 唯一故意不映射的是 {@code dashboard:analytics}（Analytics 页，权限码 dashboard:analytics:index，
      * 实测后端<b>没有</b>该接口、前端是静态演示数据，既无实体表也无字段可探测；映射任何表都是猜）。
@@ -112,29 +111,6 @@ public class FieldLockMetadata {
             // 生成器产物页（/testUser/testUser）：元数据来自 gen_project_info + gen_columns
             Map.entry("testUser:testUser", "test_user"),
             Map.entry("testColumn:testColumn", "test_column"));
-
-    /**
-     * 内置页面必填常量表（D11 双轨的第二轨）：逐项对照领域校验，键为组名、值为视图/命令的 JSON 字段名。
-     * 只收"缺了会被领域层拒绝"的字段，不收前端约定必填（Menu 的 path/component 校验在 {@code Menu} record 里被注释掉了、
-     * name 无校验，故 sys:menu 只锁 menuType/permission——口径以代码为准，宁缺不滥，避免把可空字段误置灰）。
-     * sys:dict 组同时覆盖字典与字典项（{@code sys:dict:item:*} 按前两段派生进本组，E12/C-1 实测本组恰 1 组），
-     * 故必填取两实体并集，否则白名单缺 itemLabel/itemValue 会让字典项新增事后失败（正是 D11 要消灭的）。
-     */
-    private static final Map<String, Set<String>> BUILTIN_REQUIRED_FIELDS = Map.of(
-            // Account 的 Username/Password record + SysUserDomainFactoryImpl 的 deptId + updateUser 的 deptId 校验
-            "sys:user", Set.of("username", "password", "deptId"),
-            // RoleBasicInfo(roleName, roleCode) + RoleExtendInfo(roleStatus)
-            "sys:role", Set.of("roleName", "roleCode", "roleStatus"),
-            // DeptBasicInfo(deptName)；parentId 由 STRUCT_FIELDS 覆盖
-            "sys:dept", Set.of("deptName"),
-            // PostBasicInfo(postCode, postName) + PostExtendInfo(sortOrder, postStatus)
-            "sys:post", Set.of("postCode", "postName", "sortOrder", "postStatus"),
-            // MenuExtendInfo.menuType（策略 check 处 Integer 拆箱，null 直接 NPE）+ Button.permission（record 校验）
-            "sys:menu", Set.of("menuType", "permission"),
-            // DictBasicInfo(dictName, dictCode) + DictExtendInfo(sortOrder, dictStatus)
-            // + DictItemBasicInfo(itemLabel, itemValue) + DictItemExtendInfo(itemStatus)
-            "sys:dict", Set.of("dictName", "dictCode", "sortOrder", "dictStatus",
-                    "itemLabel", "itemValue", "itemStatus"));
 
     private final R2dbcEntityTemplate r2dbcEntityTemplate;
 
@@ -169,7 +145,7 @@ public class FieldLockMetadata {
     /**
      * 该组该页的必填字段（表单必填列，D11 双轨）。
      * 第一轨：gen_columns 中 form_visible=1 且 form_required=1 的 prop_java_entity（E9 实测该列有数据）；
-     * 该轨非空即采用（元数据优先，D12）。第二轨：内置页面常量表 {@link #BUILTIN_REQUIRED_FIELDS} 兜底。
+     * 该轨非空即采用（元数据优先，D12）。第二轨：内置页面常量表（已搬到扫描器，单一来源）兜底。
      * 两轨都拿不到 = 空集合（仅结构字段被锁定），调用方据此不额外置灰。
      */
     public Mono<Set<String>> requiredFields(Long pageId, String entityGroup) {
@@ -208,11 +184,12 @@ public class FieldLockMetadata {
 
     // ------------------------------------------------------------------ 内部实现
 
+    /**
+     * 内置页面必填（D11 第二轨）：常量表本身已并入 {@link ColumnInventoryScanner}，
+     * 与"数据类清单"共用一份口径，本类只做排序包装。
+     */
     private Set<String> builtinRequired(String group) {
-        Set<String> constants = BUILTIN_REQUIRED_FIELDS.get(group);
-        return constants == null
-                ? Set.of()
-                : Collections.unmodifiableSet(new LinkedHashSet<>(constants.stream().sorted().toList()));
+        return ScannedClass.sorted(ColumnInventoryScanner.builtinRequired(group));
     }
 
     /**
