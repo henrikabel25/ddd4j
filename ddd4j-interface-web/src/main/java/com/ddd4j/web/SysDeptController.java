@@ -4,6 +4,7 @@ import com.ddd4j.application.service.dept.SysDeptCommandService;
 import com.ddd4j.application.service.dept.SysDeptQueryService;
 import com.ddd4j.application.service.dept.dto.SysDeptCommand;
 import com.ddd4j.application.service.dept.dto.SysDeptQuery;
+import com.ddd4j.application.service.permissionMenu.MenuIdRequestFilter;
 import com.ddd4j.domain.util.ApiResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.validation.annotation.Validated;
@@ -22,13 +23,13 @@ public class SysDeptController {
     private final SysDeptCommandService sysDeptCommandService;
 
     @PostMapping("/index")
-    public Mono<ApiResponse> index(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+    public Mono<ApiResponse> index(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
                                        @RequestBody @Validated Mono<SysDeptQuery> query) {
         return ApiResponse.validated(query, q -> sysDeptQueryService.index(menuId, q));
     }
 
     @PostMapping("/recycle")
-    public Mono<ApiResponse> recycle(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+    public Mono<ApiResponse> recycle(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
                                         @RequestBody @Validated Mono<SysDeptQuery> query) {
         return ApiResponse.validated(query, q -> sysDeptQueryService.recycle(menuId, q));
     }
@@ -39,13 +40,13 @@ public class SysDeptController {
     }
 
     @PostMapping("/create")
-    public Mono<ApiResponse> create(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+    public Mono<ApiResponse> create(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
                                     @RequestBody SysDeptCommand command) {
         return ApiResponse.ok(sysDeptCommandService.create(command, menuId, "/sys/dept/create"));
     }
 
     @PutMapping("/update")
-    public Mono<ApiResponse> update(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+    public Mono<ApiResponse> update(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
                                     @RequestBody SysDeptCommand command) {
         return ApiResponse.ok(sysDeptCommandService.update(command, menuId, "/sys/dept/update"));
     }

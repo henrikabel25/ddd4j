@@ -62,7 +62,7 @@ public class ColumnResponseFilter {
     /**
      * 分页响应字段剔除 + 可见列下发。
      *
-     * @param menuId  X-Menu-Id 请求头（页面菜单 id）；为 null 时由 resolver 走 D7 反查，反查不到才 fail-open ALL
+     * @param menuId  页面菜单 id（服务端按请求路径反查得出，见 MenuIdRequestFilter）；为 null 时由 resolver 走 D7 反查，反查不到才 fail-open ALL
      * @param apiPath 当前端点路径（如 /sys/user/index）；本类只透传给 resolver 定位实体组，不做任何自己的匹配
      * @param page    已组装好的分页响应
      */

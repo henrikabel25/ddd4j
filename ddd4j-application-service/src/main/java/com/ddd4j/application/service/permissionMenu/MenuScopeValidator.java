@@ -20,7 +20,8 @@ import java.util.List;
 
 /**
  * 菜单归属校验（Permission 上下文 OHS，核心子域 3，D7）。
- * <p>职责：校验客户端上报的 {@code X-Menu-Id}（行、列两侧共用的坐标）到底是"什么节点"、
+ * <p>职责：校验本次请求的页面菜单 id（行、列两侧共用的坐标，现由服务端按请求路径反查得出，
+ * 见 {@code MenuIdRequestFilter}）到底是"什么节点"、
  * 以及"当前登录用户有没有资格拿它当坐标"。行列两侧此前只把该 id 当缓存键与查询条件用，
  * <b>从未校验过它</b>——这是 20260723 行权限需求决策 9（"后端校验该 menuId 属于当前用户已授权菜单；
  * 无法解析时该查询返回空（fail-closed），ADMIN 豁免"）的漏实现，本轮补齐。
@@ -93,7 +94,7 @@ public class MenuScopeValidator {
      * <p>目录（1）、按钮（3）、不存在的 id、已软删的节点、null 一律 {@code false}；不含任何角色语义
      * （ADMIN 与否都不影响本方法——节点类型是客观事实，豁免只作用于授权判定，见类注释）。
      *
-     * @param menuId 客户端上报的 {@code X-Menu-Id}
+     * @param menuId 页面菜单 id（服务端按请求路径反查得出）
      * @return 恰好一个 Boolean：该 id 是否为存活的页面节点
      */
     public Mono<Boolean> isPageNode(Long menuId) {
@@ -118,7 +119,7 @@ public class MenuScopeValidator {
      * <p>"存在授权行"只看行本身是否存在，<b>不看</b>四个范围列的内容——范围语义（全空 = ALL、并集展开）
      * 一律留给 {@code doResolve}/{@code merge}，本类不重复实现（§10.3 红线）。
      *
-     * @param menuId 客户端上报的 {@code X-Menu-Id}
+     * @param menuId 页面菜单 id（服务端按请求路径反查得出）
      * @return 恰好一个 Boolean：当前用户（或 ADMIN）在该菜单上是否有授权行
      */
     public Mono<Boolean> isAuthorizedForCurrentUser(Long menuId) {
@@ -133,7 +134,7 @@ public class MenuScopeValidator {
      * <p>短路顺序为先节点后授权：非页面节点直接 {@code false}，不再发起角色与授权行查询
      * （伪造坐标是攻击面，尽早失败也少一次回库）。
      *
-     * @param menuId 客户端上报的 {@code X-Menu-Id}
+     * @param menuId 页面菜单 id（服务端按请求路径反查得出）
      * @return 恰好一个 Boolean：该坐标是否可被当前用户使用
      */
     public Mono<Boolean> validate(Long menuId) {
@@ -147,8 +148,8 @@ public class MenuScopeValidator {
                         return;
                     }
                     if (menuId == null) {
-                        // 静态路由页（request.ts：无 meta.menuId 就不附加 X-Menu-Id）属正常输入，只记 debug，避免刷屏
-                        log.debug("菜单归属校验未通过：menuId 缺失（静态路由页 / 未注入 X-Menu-Id）");
+                        // 该接口未登记在 sys_menu 按钮上、或归属不唯一（静态路由页与未登记接口）属正常输入，只记 debug，避免刷屏
+                        log.debug("菜单归属校验未通过：menuId 缺失（该接口未登记在 sys_menu 按钮上，或归属不唯一）");
                     } else {
                         log.warn("菜单归属校验未通过：menuId={} 不是存活页面节点（menu_type≠2）或当前用户在其上无 permission_row 授权行",
                                 menuId);

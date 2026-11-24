@@ -77,7 +77,7 @@ public class RowScopeResolver {
 
     /**
      * 解析指定用户在指定菜单的有效范围（带缓存，供生效预览复用）。
-     * <p><b>菜单归属校验（D7）</b>：上报的 menuId 必须是页面节点（menu_type=2）且当前用户在其上有
+     * <p><b>菜单归属校验（D7）</b>：menuId 必须是页面节点（menu_type=2）且当前用户在其上有
      * {@code permission_row} 授权行，否则本方法直接返回 fail-closed 空结果（决策 9 原文），<b>不抛异常</b>。
      * 校验在拼缓存键<b>之前</b>完成，非法 menuId 不进 {@code row:scope:} 缓存（缓存键格式与 TTL 未变）。
      * <p>合法坐标上的判定与 {@link #doResolve} 同源（"无授权行"本来就等于空结果），因此本门禁

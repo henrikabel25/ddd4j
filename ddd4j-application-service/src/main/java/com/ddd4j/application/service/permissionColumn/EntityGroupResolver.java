@@ -36,7 +36,7 @@ import java.util.stream.Collectors;
  *   <li><b>D5 本页接口面</b>：只有"本页该实体组登记的接口"参与剔列，别的页面登记的接口被本页调用时
  *       自动豁免（下拉/树/选择器与权限控制台自举安全，E7）。判定面就是 {@link #apiGroupIndex(Long)}：
  *       <b>不在 map 里的 api 一律不属于本页</b> → 调用方据此豁免。</li>
- *   <li><b>D7 接口反查兜底</b>：X-Menu-Id 缺失/非法时用 api 反查其真实所属 (页面, 组) 再解析，
+ *   <li><b>D7 接口反查兜底</b>：页面坐标缺失/非法时用 api 反查其真实所属 (页面, 组) 再解析，
  *       可行性来自 <b>E3 单值</b>（实测同一 api 既不跨页面、也不跨按钮，108 个有 api 的按钮 108 个唯一归属）。
  *       因此本类把"查出 0 个页面"与"查出 &gt;1 个页面"同样视为<b>反查不到</b>，返回 {@code Mono.empty()}，
  *       由调用方 fail-open（D9），绝不猜一个。</li>
@@ -219,7 +219,7 @@ public class EntityGroupResolver {
     }
 
     /**
-     * api → (pageId, group)。D7 列侧兜底：X-Menu-Id 缺失/非法时用 api 反查所属页面。
+     * api → (pageId, group)。D7 列侧兜底：页面坐标缺失/非法时用 api 反查所属页面。
      * <p>可行性来自 E3 单值实测；下列情形一律返回 {@code Mono.empty()}（= 反查不到，调用方 fail-open，D9）：
      * <ul>
      *   <li>api 规范化不出（null/空白）；</li>

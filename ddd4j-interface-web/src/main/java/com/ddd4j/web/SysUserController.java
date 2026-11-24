@@ -1,5 +1,6 @@
 package com.ddd4j.web;
 
+import com.ddd4j.application.service.permissionMenu.MenuIdRequestFilter;
 import com.ddd4j.application.service.user.SysUserCommandService;
 import com.ddd4j.application.service.user.SysUserQueryService;
 import com.ddd4j.application.service.user.dto.SysUserCommand;
@@ -22,25 +23,25 @@ public class SysUserController {
     private final SysUserQueryService sysUserQueryService;
 
     @PostMapping("/index")
-    public Mono<ApiResponse> index(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+    public Mono<ApiResponse> index(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
                                        @RequestBody @Validated Mono<SysUserPageQuery> query) {
         return ApiResponse.validated(query, q -> sysUserQueryService.index(menuId, q));
     }
 
     @PostMapping("/recycle")
-    public Mono<ApiResponse> recyclePage(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+    public Mono<ApiResponse> recyclePage(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
                                         @RequestBody @Validated Mono<SysUserPageQuery> query) {
         return ApiResponse.validated(query, q -> sysUserQueryService.recycle(menuId, q));
     }
 
     @PostMapping("/create")
-    public Mono<ApiResponse> create(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+    public Mono<ApiResponse> create(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
                                     @RequestBody SysUserCommand command) {
         return ApiResponse.ok(sysUserCommandService.createUser(command, menuId, "/sys/user/create"));
     }
 
     @PutMapping("/update")
-    public Mono<ApiResponse> update(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+    public Mono<ApiResponse> update(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
                                     @RequestBody SysUserCommand command) {
         return ApiResponse.ok(sysUserCommandService.updateUser(command, menuId, "/sys/user/update"));
     }

@@ -57,7 +57,7 @@ public class ColumnScopeWriteGuard {
      * update 接入点：解析当前用户在 (pageMenuId, apiPath) 下的可见字段，白名单外字段用 oldDomain 同名字段值回填命令。
      * menuId 非法/缺失不再直接返回——交给解析器的 D7 反查兜底；反查不到（{@code all=true}）才不动命令。
      *
-     * @param menuId    页面前端上报的 menuId（可为 null / 按钮 id，解析器负责兜底）
+     * @param menuId    页面菜单 id（服务端按请求路径反查得出，可为 null / 按钮 id，解析器负责兜底）
      * @param apiPath   本次写接口路径（组定位与 D7 反查用）
      * @param command   业务命令 DTO
      * @param oldDomain 已加载的旧领域对象（回填来源）
@@ -93,7 +93,7 @@ public class ColumnScopeWriteGuard {
      * create 接入点：解析当前用户在 (pageMenuId, apiPath) 下的可见字段，白名单外字段忽略提交值（D19）。
      * menuId 非法/缺失不再直接返回——交给解析器的 D7 反查兜底；反查不到（{@code all=true}）才不动命令。
      *
-     * @param menuId  页面前端上报的 menuId（可为 null / 按钮 id，解析器负责兜底）
+     * @param menuId  页面菜单 id（服务端按请求路径反查得出，可为 null / 按钮 id，解析器负责兜底）
      * @param apiPath 本次写接口路径（组定位与 D7 反查用）
      * @param command 业务命令 DTO
      */

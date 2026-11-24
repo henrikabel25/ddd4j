@@ -1,6 +1,7 @@
 package com.ddd4j.web;
 
 
+import com.ddd4j.application.service.permissionMenu.MenuIdRequestFilter;
 import com.ddd4j.application.service.role.SysRoleCommandService;
 import com.ddd4j.application.service.role.SysRoleQueryService;
 import com.ddd4j.application.service.role.dto.SysRoleCommand;
@@ -24,13 +25,13 @@ public class SysRoleController {
     private final SysRoleQueryService sysRoleQueryService;
 
     @PostMapping("/index")
-    public Mono<ApiResponse> index(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+    public Mono<ApiResponse> index(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
                                        @Validated @RequestBody Mono<SysRolePageQuery> query) {
         return ApiResponse.validated(query, q -> sysRoleQueryService.index(menuId, q));
     }
 
     @PostMapping("/recycle")
-    public Mono<ApiResponse> recycle(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+    public Mono<ApiResponse> recycle(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
                                          @Validated @RequestBody Mono<SysRolePageQuery> query) {
         return ApiResponse.validated(query, q -> sysRoleQueryService.recycle(menuId, q));
     }
@@ -41,13 +42,13 @@ public class SysRoleController {
     }
 
     @PostMapping("/create")
-    public Mono<ApiResponse> create(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+    public Mono<ApiResponse> create(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
                                     @RequestBody SysRoleCommand command) {
         return ApiResponse.ok(sysRoleCommandService.createRole(command, menuId, "/sys/role/create"));
     }
 
     @PutMapping("/update")
-    public Mono<ApiResponse> update(@RequestHeader(value = "X-Menu-Id", required = false) Long menuId,
+    public Mono<ApiResponse> update(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
                                     @RequestBody SysRoleCommand command) {
         return ApiResponse.ok(sysRoleCommandService.updateRole(command, menuId, "/sys/role/update"));
     }
