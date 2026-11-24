@@ -80,10 +80,9 @@ class PermissionColumnRuleConsoleTest {
         String groupB = keys.get(1);
         List<String> versionA = versions(readRules, groupA);
         List<String> versionB = versions(readRules, groupB);
-        assertFalse(versionA.equals(versionB), "两个主体组的版本戳不该相同");
-        assertEquals(1, versionA.stream().distinct().count());
-        assertEquals(1, versionB.stream().distinct().count());
-        assertTrue(versionA.contains("2:5:0") || versionB.contains("2:5:0"));
+        // 组 A 两行（version 3+2、id 1+2）→ 2:5:3:0；组 B 一行（version 5、id 3）→ 1:5:3:0
+        assertEquals(List.of("2:5:3:0"), versionA.stream().distinct().toList());
+        assertEquals(List.of("1:5:3:0"), versionB.stream().distinct().toList());
     }
 
     @Test

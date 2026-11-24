@@ -103,8 +103,8 @@ public class RuleConsoleView implements Serializable {
         private String subjectKey;
 
         /**
-         * 该主体组规则集合版本戳（{@code count:sum(version):max(update_time)}）：
-         * 保存时须原样回传做乐观锁比对（D15/V21）；本组一行都没有时为 {@code "0:0:0"}。
+         * 该主体组规则集合版本戳（{@code count:sum(version):sum(id):max(update_time)}）：
+         * 保存时须原样回传做乐观锁比对（D15/V21）；本组一行都没有时为 {@code "0:0:0:0"}。
          */
         private String version;
 

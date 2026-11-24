@@ -100,7 +100,7 @@ class PermissionColumnRuleCommandServiceSaveTest {
         PermissionColumnRuleEntity roleGroup = stored(11L, "READ", List.of(1L), List.of(), List.of("phone"), 3L);
         given(roleGroup);
         SaveMenuRulesCommand command = command("READ", roleGroup, List.of());
-        command.setVersion("9:9:9");
+        command.setVersion("9:9:9:9");
 
         assertThrows(PermissionColumnVersionConflictException.class, () -> service.saveByMenu(command).block());
         verify(domainRepository, never()).save(any());
@@ -207,7 +207,7 @@ class PermissionColumnRuleCommandServiceSaveTest {
         command.setTargetClass(VIEW);
         command.setAction("READ");
         command.setSubjectKey(fingerprint.of(row(0L, "READ", List.of(3L), List.of(), List.of("nickname"))));
-        command.setVersion("0:0:0");
+        command.setVersion("0:0:0:0");
         command.setRules(List.of(rule(null, List.of(3L), List.of(), List.of("nickname"))));
 
         service.saveByMenu(command).block();
@@ -366,7 +366,7 @@ class PermissionColumnRuleCommandServiceSaveTest {
         command.setTargetClass(VIEW);
         command.setAction(action);
         command.setSubjectKey("role:1|dept:|deptTree:|post:|user:");
-        command.setVersion("0:0:0");
+        command.setVersion("0:0:0:0");
         command.setRules(List.of(rule(null, roleIds, deptIds, excluded)));
         return command;
     }
