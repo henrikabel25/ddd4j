@@ -26,6 +26,7 @@ class ColumnInventoryScannerTest {
     private static final String SYS_USER_VIEW = "com.ddd4j.application.service.user.dto.SysUserView";
     private static final String SYS_USER_COMMAND = "com.ddd4j.application.service.user.dto.SysUserCommand";
     private static final String SYS_DEPT_VIEW = "com.ddd4j.application.service.dept.dto.SysDeptView";
+    private static final String SYS_ROLE_VIEW = "com.ddd4j.application.service.role.dto.SysRoleView";
     private static final String GEN_TABLE_INFO_VIEW = "com.ddd4j.application.service.gen.dto.GenTableInfoView";
     private static final String SAVE_ROLE_GRANTS_COMMAND =
             "com.ddd4j.application.service.permissionRow.dto.SaveRoleGrantsCommand";
@@ -109,6 +110,9 @@ class ColumnInventoryScannerTest {
                 "写侧类也要绑页面，配置台的命令字段清单靠它");
         assertTrue(baseline.classNamesOfPage("/gen/table").contains(GEN_TABLE_INFO_VIEW),
                 "生成模块的页面绑定是 A16（零改动受保护）的依据");
+        // 页面与数据类是多对多（实测菜单页要读角色清单），授权上界按"该页绑定的类全集"判，不能只取主类
+        assertTrue(baseline.classNamesOfPage("/sys/menu").contains(SYS_ROLE_VIEW),
+                "菜单页应绑到 SysRoleView，绑定关系漏了会让序号 10 的上界判错");
         assertTrue(baseline.scanned(SYS_USER_VIEW).orElseThrow().pagePaths().contains("/sys/user"),
                 "类一侧与页面一侧的绑定必须一致，否则配置台两处显示会打架");
     }
