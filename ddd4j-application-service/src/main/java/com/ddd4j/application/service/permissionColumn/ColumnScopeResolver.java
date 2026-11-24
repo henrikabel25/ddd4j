@@ -103,7 +103,7 @@ public class ColumnScopeResolver {
     private static final TypeReference<List<Long>> LONG_LIST = new TypeReference<>() {
     };
 
-    private static final TypeReference<List<PermissionColumnRuleBasicInfo.FieldRule>> FIELD_RULE_LIST = new TypeReference<>() {
+    private static final TypeReference<List<FieldRule>> FIELD_RULE_LIST = new TypeReference<>() {
     };
 
     private final R2dbcEntityTemplate r2dbcEntityTemplate;
@@ -134,7 +134,23 @@ public class ColumnScopeResolver {
      */
     public record ParsedRule(Long id, Long menuId, List<Long> roleIds, List<Long> deptIds,
                              List<Long> postIds, List<Long> userIds,
-                             List<PermissionColumnRuleBasicInfo.FieldRule> fieldRules) {
+                             List<FieldRule> fieldRules) {
+    }
+
+    /**
+     * 老白名单条目（{@code field_rules} 列的 JSON 元素）：黑名单改造里这条读路径整体随
+     * F3 序列化层退场（任务表序号 6），故类型就地保留，不再挂在已改造成新坐标的领域值对象上。
+     */
+    public record FieldRule(String key, String label) {
+
+        public FieldRule {
+            if (key == null || key.isBlank()) {
+                throw new IllegalArgumentException("field rule key cannot be blank");
+            }
+            if (label == null || label.isBlank()) {
+                label = key;
+            }
+        }
     }
 
     /**
@@ -241,7 +257,7 @@ public class ColumnScopeResolver {
         Set<String> fields = new LinkedHashSet<>();
         Map<String, String> labels = new LinkedHashMap<>();
         for (ParsedRule hit : hits) {
-            for (PermissionColumnRuleBasicInfo.FieldRule fieldRule : hit.fieldRules()) {
+            for (FieldRule fieldRule : hit.fieldRules()) {
                 fields.add(fieldRule.key());
                 labels.putIfAbsent(fieldRule.key(), fieldRule.label());
             }
@@ -388,7 +404,7 @@ public class ColumnScopeResolver {
         }
     }
 
-    private List<PermissionColumnRuleBasicInfo.FieldRule> parseFieldRules(String json) {
+    private List<FieldRule> parseFieldRules(String json) {
         if (json == null || json.isBlank()) {
             return List.of();
         }

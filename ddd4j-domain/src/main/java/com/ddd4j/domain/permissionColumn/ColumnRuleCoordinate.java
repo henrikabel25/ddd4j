@@ -49,7 +49,14 @@ public record ColumnRuleCoordinate(String targetClass, ColumnRuleAction action) 
         return new ExcludedColumnFields(targetClass, fields);
     }
 
-    private static String requireClassName(String rawClassName) {
+    /**
+     * 类名形式校验（对外复用入口，1972）：配置台入参、级联清理跳过畸形行都要它，判定与构造器逐字同一份。
+     *
+     * @param rawClassName 原始类名（允许 null/带空白）
+     * @return trim 后的类名
+     * @throws com.ddd4j.domain.permissionColumn.exception.PermissionColumnTargetClassInvalidException 空白、含空格、写成 {@code List<Foo>}/{@code Foo[]}
+     */
+    public static String requireClassName(String rawClassName) {
         if (rawClassName == null || rawClassName.isBlank()) {
             throw new PermissionColumnTargetClassInvalidException(rawClassName);
         }

@@ -25,7 +25,7 @@ public class PermissionColumnRuleDomainRepositoryImpl implements PermissionColum
     private static final TypeReference<List<Long>> LONG_LIST = new TypeReference<>() {
     };
 
-    private static final TypeReference<List<PermissionColumnRuleBasicInfo.FieldRule>> FIELD_RULE_LIST = new TypeReference<>() {
+    private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {
     };
 
     private final PermissionColumnRuleRepository repository;
@@ -39,9 +39,13 @@ public class PermissionColumnRuleDomainRepositoryImpl implements PermissionColum
 
             domain.setPermissionColumnRuleId(new PermissionColumnRuleId(e.getId()));
 
-            domain.setPermissionColumnRuleBasicInfo(new PermissionColumnRuleBasicInfo(e.getMenuId(), e.getEntityGroup(),
-                    readIds(e.getRoleIds()), readIds(e.getDeptIds()), readIds(e.getPostIds()), readIds(e.getUserIds()),
-                    readFieldRules(e.getFieldRules())));
+            // 坐标 (数据类, 动作) + 五类主体 + 黑名单，全部走值对象的字符串入口把关（1972/1973/1974）。
+            // 老行（target_class 为空串）在这里就抛 1972：它没有坐标、运行期永不生效，
+            // 配置台的"失效规则可删可迁"（序号 12）要的是带容忍的读取路径，不在这一层顺手放宽。
+            domain.setPermissionColumnRuleBasicInfo(PermissionColumnRuleBasicInfo.of(e.getTargetClass(), e.getAction(),
+                    readIds(e.getRoleIds()), readIds(e.getDeptIds()), readIds(e.getDeptTreeIds()),
+                    readIds(e.getPostIds()), readIds(e.getUserIds()),
+                    readExcludedFields(e.getExcludedFields())));
 
             domain.setUpdateBy(e.getUpdateBy());
             domain.setCreateBy(e.getCreateBy());
@@ -61,16 +65,18 @@ public class PermissionColumnRuleDomainRepositoryImpl implements PermissionColum
 
         entity.setId(Optional.ofNullable(domain.getPermissionColumnRuleId()).map(PermissionColumnRuleId::value).orElse(null));
 
-        entity.setMenuId(domain.getPermissionColumnRuleBasicInfo().menuId());
-        // entity_group 必须显式写值：列是 NOT NULL DEFAULT ''，一旦留空会被运行期解析当"未配组/孤儿组"忽略
-        // （ColumnScopeResolver.buildPageCache），规则存了却不生效、不报错、不剔列 —— 静默失效。
-        // 值对象已拒绝空白/畸形组名，故这里取到的必是非空组；也不能写 NULL（MySQL 直接 ERROR 1048）。
-        entity.setEntityGroup(domain.getPermissionColumnRuleBasicInfo().entityGroup());
-        entity.setRoleIds(writeIds(domain.getPermissionColumnRuleBasicInfo().roleIds()));
-        entity.setDeptIds(writeIds(domain.getPermissionColumnRuleBasicInfo().deptIds()));
-        entity.setPostIds(writeIds(domain.getPermissionColumnRuleBasicInfo().postIds()));
-        entity.setUserIds(writeIds(domain.getPermissionColumnRuleBasicInfo().userIds()));
-        entity.setFieldRules(writeFieldRules(domain.getPermissionColumnRuleBasicInfo().fieldRules()));
+        PermissionColumnRuleBasicInfo basicInfo = domain.getPermissionColumnRuleBasicInfo();
+        entity.setTargetClass(basicInfo.targetClass());
+        entity.setAction(basicInfo.action().name());
+        entity.setRoleIds(writeIds(basicInfo.roleIds()));
+        entity.setDeptIds(writeIds(basicInfo.deptIds()));
+        entity.setDeptTreeIds(writeIds(basicInfo.deptTreeIds()));
+        entity.setPostIds(writeIds(basicInfo.postIds()));
+        entity.setUserIds(writeIds(basicInfo.userIds()));
+        // 黑名单恒写 JSON 数组：空数组 = 一个都不叉 = 全可见（D2），与"没有这行"同结果、不同来源。
+        entity.setExcludedFields(writeExcludedFields(basicInfo.excludedFieldNames()));
+        // menu_id / entity_group / field_rules 三个老列一概不写：坐标已换成 (数据类, 动作)，
+        // field_rules 与 entity_group 在实体上是 @Transient（写 null 会把历史值抹掉）。
 
         entity.setUpdateBy(domain.getUpdateBy());
         entity.setCreateBy(domain.getCreateBy());
@@ -106,25 +112,22 @@ public class PermissionColumnRuleDomainRepositoryImpl implements PermissionColum
         }
     }
 
-    private List<PermissionColumnRuleBasicInfo.FieldRule> readFieldRules(String json) {
+    private List<String> readExcludedFields(String json) {
         if (json == null || json.isBlank()) {
             return List.of();
         }
         try {
-            return objectMapper.readValue(json, FIELD_RULE_LIST);
+            return objectMapper.readValue(json, STRING_LIST);
         } catch (JsonProcessingException ex) {
-            throw new RuntimeException("Failed to read permission column field rules", ex);
+            throw new RuntimeException("Failed to read permission column excluded fields", ex);
         }
     }
 
-    /**
-     * 字段白名单始终落 JSON 数组（空数组 = 无任何可见字段），与主体列的空=NULL 语义区分。
-     */
-    private String writeFieldRules(List<PermissionColumnRuleBasicInfo.FieldRule> fieldRules) {
+    private String writeExcludedFields(List<String> excludedFields) {
         try {
-            return objectMapper.writeValueAsString(fieldRules == null ? List.of() : fieldRules);
+            return objectMapper.writeValueAsString(excludedFields == null ? List.of() : excludedFields);
         } catch (JsonProcessingException ex) {
-            throw new RuntimeException("Failed to write permission column field rules", ex);
+            throw new RuntimeException("Failed to write permission column excluded fields", ex);
         }
     }
 }

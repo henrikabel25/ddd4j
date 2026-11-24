@@ -15,6 +15,13 @@ public class PermissionColumnRuleEntity {
     @Column("role_ids")
     private String roleIds;
 
+    /**
+     * 旧坐标（页面菜单 id）：本期起<b>代码不再写它</b>，列保留不删（F1 §1.1），历史行的值原样留着。
+     * <p>{@code menu_id} 列在 DDL 里由 {@code NOT NULL} 改为可空（见 {@code sql/04-ddl-permission-column-blacklist.sql}）——
+     * 本列必须保持映射（不能像 {@link #entityGroup} 那样 {@code @Transient}）：
+     * {@code findByMenuIdIn}/{@code cascadeWipeByMenuIds} 这些派生查询按属性名找列，属性一 transient 就整体报
+     * {@code RepositoryException}；页面坐标的退场随序号 12 的失效规则一起收尾。
+     */
     @Column("menu_id")
     private Long menuId;
 
@@ -72,7 +79,12 @@ public class PermissionColumnRuleEntity {
     @Column("create_by")
     private String createBy;
 
-    @Column("field_rules")
+    /**
+     * 旧白名单 JSON（{@code [{key,label}]}）：黑名单语义下这列没有对应概念，本期代码<b>不再读写</b>它。
+     * <p>{@code @Transient} 而不是"留着映射但写 null"：留着映射会让每次 UPDATE 都把历史值清空，
+     * 而 F1 §1.1 的口径是列保留不删、内容也原样留着。列本身仍在库里（本库实测存在，有的环境不存在）。
+     */
+    @Transient
     private String fieldRules;
 
     @LastModifiedBy

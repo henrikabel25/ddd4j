@@ -2,8 +2,6 @@ package com.ddd4j.application.service.permissionColumn;
 
 import com.ddd4j.application.service.permissionColumn.dto.PermissionColumnPreviewQuery;
 import com.ddd4j.application.service.permissionColumn.dto.PermissionColumnPreviewView;
-import com.ddd4j.domain.permissionColumn.PermissionColumnRuleBasicInfo;
-import com.ddd4j.domain.permissionColumn.exception.PermissionColumnEntityGroupInvalidException;
 import com.ddd4j.infrastructure.persistence.entity.PermissionColumnRuleEntity;
 import com.ddd4j.infrastructure.persistence.entity.SysDeptEntity;
 import com.ddd4j.infrastructure.persistence.entity.SysMenuEntity;
@@ -336,11 +334,7 @@ public class PermissionColumnPreviewService {
      * 与 {@code ColumnScopeResolver.buildPageCache} 的忽略口径一致（运行期不生效，预览里看得见）。
      */
     private static String bucketKey(String entityGroup) {
-        try {
-            return PermissionColumnRuleBasicInfo.requireGroup(entityGroup);
-        } catch (PermissionColumnEntityGroupInvalidException ex) {
-            return "";
-        }
+        return entityGroup == null || entityGroup.isBlank() ? "" : entityGroup.trim();
     }
 
     private List<PermissionColumnPreviewView.FieldItem> toFieldItems(ColumnScopeResult resolved) {
