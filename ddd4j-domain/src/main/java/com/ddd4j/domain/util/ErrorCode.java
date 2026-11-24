@@ -108,6 +108,14 @@ public enum ErrorCode {
     PERMISSION_COLUMN_ENTITY_GROUP_NOT_ALLOWED(1970, "error.permissionColumn.entityGroup.notAllowed"),
     PERMISSION_COLUMN_REQUIRED_FIELD_MISSING(1971, "error.permissionColumn.requiredField.missing"),
 
+    PERMISSION_COLUMN_TARGET_CLASS_INVALID(1972, "error.permissionColumn.targetClass.invalid"),
+    PERMISSION_COLUMN_ACTION_INVALID(1973, "error.permissionColumn.action.invalid"),
+    PERMISSION_COLUMN_EXCLUDED_FIELD_UNKNOWN(1974, "error.permissionColumn.excludedField.unknown"),
+    PERMISSION_COLUMN_NEW_FIELD_UNCONFIRMED(1975, "error.permissionColumn.newFieldUnconfirmed"),
+    PERMISSION_COLUMN_STALE_RULE(1976, "error.permissionColumn.staleRule"),
+    PERMISSION_SCOPE_TARGET_CLASS_INVALID(1977, "error.permissionScope.targetClass.invalid"),
+    PERMISSION_COLUMN_KEY_MISSING(1978, "error.permissionColumn.key.missing"),
+
     ;
 
     private final int code;
