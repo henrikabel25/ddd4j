@@ -43,7 +43,7 @@ public class GenAggregateCommandService {
 
     public Mono<Void> update(GenAggregateCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.requireUpdateKey(GenAggregateCommand.class, command)
-                .then(genAggregateDomainRepository.load(new AggregateId(command.getId())))
+                .then(Mono.defer(() -> genAggregateDomainRepository.load(new AggregateId(command.getId()))))
                 
                 .flatMap(domain -> columnScopeWriteGuard.guardUpdate(GenAggregateCommand.class, command, domain)
                         .then(Mono.defer(() -> {

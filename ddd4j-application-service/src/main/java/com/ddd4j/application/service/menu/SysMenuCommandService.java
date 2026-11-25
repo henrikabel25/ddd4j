@@ -89,7 +89,7 @@ public class SysMenuCommandService {
     @Transactional(rollbackFor = Exception.class)
     public Mono<Void> update(SysMenuCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.requireUpdateKey(SysMenuCommand.class, command)
-                .then(sysMenuDomainRepository.load(new MenuId(command.getId())))
+                .then(Mono.defer(() -> sysMenuDomainRepository.load(new MenuId(command.getId()))))
                 .flatMap(domain -> columnScopeWriteGuard.guardUpdate(SysMenuCommand.class, command, domain)
                         .then(Mono.defer(() -> {
             Long oldParentId = domain.getParentId() != null ? domain.getParentId().value() : null;

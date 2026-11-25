@@ -42,7 +42,7 @@ public class GenProjectInfoCommandService {
 
     public Mono<Void> update(GenProjectInfoCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.requireUpdateKey(GenProjectInfoCommand.class, command)
-                .then(genProjectInfoDomainRepository.load(new InfoId(command.getId())))
+                .then(Mono.defer(() -> genProjectInfoDomainRepository.load(new InfoId(command.getId()))))
                 .flatMap(domain -> columnScopeWriteGuard.guardUpdate(GenProjectInfoCommand.class, command, domain)
                         .then(Mono.defer(() -> {
                             ProjectInfo projectInfo = new ProjectInfo(command.getTableName(), command.getPackageName(), command.getClassName(), command.getModuleName(), command.getProjectName());

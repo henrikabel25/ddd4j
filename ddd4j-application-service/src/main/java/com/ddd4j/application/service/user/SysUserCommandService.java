@@ -59,7 +59,7 @@ public class SysUserCommandService {
 
     public Mono<Void> updateUser(SysUserCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.requireUpdateKey(SysUserCommand.class, command)
-                .then(sysUserDomainRepository.load(new UserId(command.getId())))
+                .then(Mono.defer(() -> sysUserDomainRepository.load(new UserId(command.getId()))))
                 .flatMap(domain -> columnScopeWriteGuard.guardUpdate(SysUserCommand.class, command, domain)
                         .then(Mono.defer(() -> {
                             Account account = new Account();

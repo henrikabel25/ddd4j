@@ -45,7 +45,7 @@ public class GenTemplateCommandService {
 
     public Mono<Void> update(GenTemplateCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.requireUpdateKey(GenTemplateCommand.class, command)
-                .then(genTemplateDomainRepository.load(new TemplateId(command.getId())))
+                .then(Mono.defer(() -> genTemplateDomainRepository.load(new TemplateId(command.getId()))))
                 
                 .flatMap(domain -> columnScopeWriteGuard.guardUpdate(GenTemplateCommand.class, command, domain)
                         .then(Mono.defer(() -> {

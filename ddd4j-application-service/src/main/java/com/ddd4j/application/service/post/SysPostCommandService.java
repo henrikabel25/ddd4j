@@ -48,7 +48,7 @@ public class SysPostCommandService {
 
     public Mono<Void> update(SysPostCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.requireUpdateKey(SysPostCommand.class, command)
-                .then(sysPostDomainRepository.load(new PostId(command.getId())))
+                .then(Mono.defer(() -> sysPostDomainRepository.load(new PostId(command.getId()))))
                 .flatMap(domain -> columnScopeWriteGuard.guardUpdate(SysPostCommand.class, command, domain)
                         .then(Mono.defer(() -> {
                             PostBasicInfo basicInfo = new PostBasicInfo(command.getPostCode(), command.getPostName());

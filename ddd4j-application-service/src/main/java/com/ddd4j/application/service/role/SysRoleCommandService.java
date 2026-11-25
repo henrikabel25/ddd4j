@@ -49,7 +49,7 @@ public class SysRoleCommandService {
 
     public Mono<Void> updateRole(SysRoleCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.requireUpdateKey(SysRoleCommand.class, command)
-                .then(sysRoleDomainRepository.load(new RoleId(command.getId())))
+                .then(Mono.defer(() -> sysRoleDomainRepository.load(new RoleId(command.getId()))))
                 .flatMap(domain -> columnScopeWriteGuard.guardUpdate(SysRoleCommand.class, command, domain)
                         .then(Mono.defer(() -> {
                             RoleBasicInfo roleBasicInfo = new RoleBasicInfo(command.getRoleName(), command.getRoleCode(), command.getOwnerStatus());

@@ -46,7 +46,7 @@ public class SysDictCommandService {
 
     public Mono<Void> update(SysDictCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.requireUpdateKey(SysDictCommand.class, command)
-                .then(sysDictDomainRepository.load(new DictId(command.getId())))
+                .then(Mono.defer(() -> sysDictDomainRepository.load(new DictId(command.getId()))))
                 .flatMap(domain -> columnScopeWriteGuard.guardUpdate(SysDictCommand.class, command, domain)
                         .then(Mono.defer(() -> {
                             DictBasicInfo basicInfo = new DictBasicInfo(command.getDictName(), command.getDictCode());

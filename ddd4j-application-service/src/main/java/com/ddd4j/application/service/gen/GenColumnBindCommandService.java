@@ -45,7 +45,7 @@ public class GenColumnBindCommandService {
 
     public Mono<Void> update(GenColumnBindCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.requireUpdateKey(GenColumnBindCommand.class, command)
-                .then(genColumnBindDomainRepository.load(new ColumnBindId(command.getId())))
+                .then(Mono.defer(() -> genColumnBindDomainRepository.load(new ColumnBindId(command.getId()))))
                 .flatMap(domain -> columnScopeWriteGuard.guardUpdate(GenColumnBindCommand.class, command, domain)
                         .then(Mono.defer(() -> {
                             GenColumnBindBasicInfo basicInfo = new GenColumnBindBasicInfo(command.getColumnType(), command.getEntityType(), command.getComponentType(), command.getTypescriptType());

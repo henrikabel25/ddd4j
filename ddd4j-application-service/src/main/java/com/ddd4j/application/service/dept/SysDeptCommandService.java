@@ -48,7 +48,7 @@ public class SysDeptCommandService {
 
     public Mono<Void> update(SysDeptCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.requireUpdateKey(SysDeptCommand.class, command)
-                .then(sysDeptDomainRepository.load(new DeptId(command.getId())))
+                .then(Mono.defer(() -> sysDeptDomainRepository.load(new DeptId(command.getId()))))
                 .flatMap(domain -> columnScopeWriteGuard.guardUpdate(SysDeptCommand.class, command, domain)
                         .then(Mono.defer(() -> {
                             DeptBasicInfo basicInfo = new DeptBasicInfo(command.getDeptName());
