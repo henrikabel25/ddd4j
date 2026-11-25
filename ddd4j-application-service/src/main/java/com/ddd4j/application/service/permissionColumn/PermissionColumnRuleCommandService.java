@@ -2,6 +2,10 @@ package com.ddd4j.application.service.permissionColumn;
 
 import com.ddd4j.application.service.permissionColumn.dto.PermissionColumnRuleCommand;
 import com.ddd4j.application.service.permissionColumn.dto.SaveMenuRulesCommand;
+import com.ddd4j.application.service.permissionMenu.MenuScopeValidator;
+import com.ddd4j.application.service.role.OwnerRoleChecker;
+import com.ddd4j.domain.auth.ReactiveSecurityUtils;
+import com.ddd4j.domain.menu.exception.MenuPermissionDeniedException;
 import com.ddd4j.domain.permissionColumn.ColumnRuleAction;
 import com.ddd4j.domain.permissionColumn.ColumnRuleCoordinate;
 import com.ddd4j.domain.permissionColumn.DeletePermissionColumnRuleDomainService;
@@ -20,8 +24,10 @@ import com.ddd4j.domain.permissionColumn.exception.PermissionColumnVersionConfli
 import com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper;
 import com.ddd4j.infrastructure.persistence.entity.PermissionColumnRuleEntity;
 import com.ddd4j.infrastructure.persistence.r2dbc.PermissionColumnRuleRepository;
+import com.ddd4j.infrastructure.persistence.r2dbc.SysMenuRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
@@ -87,6 +93,33 @@ public class PermissionColumnRuleCommandService {
 
     private final RuleSubjectFingerprint fingerprint;
 
+    private final MenuScopeValidator menuScopeValidator;
+
+    private final OwnerRoleChecker ownerRoleChecker;
+
+    private final SysMenuRepository sysMenuRepository;
+
+    private final ColumnInventoryScanner columnInventoryScanner;
+
+    /**
+     * 「刷新数据清单」（D24，序号 13）：owner 专属 + 单例加锁重扫。
+     * <p>双重校验（03-UI稿 §5）：按钮码 {@code sys:columnPermission:refresh} 把入口，
+     * 这里再服务端判 {@code sys_role.owner_status}（与 {@code saveByRole} 的 D21① 同一口径），
+     * 非 owner 一律 {@link AccessDeniedException}（网关转 403）。
+     */
+    public Mono<String> refreshBaseline() {
+        return ReactiveSecurityUtils.getCurrentUserId()
+                .flatMap(ownerRoleChecker::hasOwnerRole)
+                .flatMap(isOwner -> {
+                    if (!Boolean.TRUE.equals(isOwner)) {
+                        return Mono.error(new AccessDeniedException("Only owner roles can refresh the column inventory"));
+                    }
+                    return columnInventoryScanner.refreshExclusive()
+                            .map(result -> "数据清单已刷新：View " + result.viewCount()
+                                    + " 个、Command " + result.commandCount() + " 个");
+                });
+    }
+
     /**
      * 单条新增（通用 CRUD 入口，配置台走 {@link #saveByMenu}）：同样过清单与字段面校验，
      * 否则通用端点能绕过配置台写出运行期永不生效的脏规则。
@@ -145,10 +178,12 @@ public class PermissionColumnRuleCommandService {
      * <p>端点名与入参类名沿用 {@code saveByMenu}（F7 §7.2 明确不改名），但入参里已经没有菜单了。
      * <p>乐观锁：事务内先 {@code SELECT id ... FOR UPDATE} 锁住该 (数据类, 动作) 的行集合，
      * 再重算<b>本次要替换的那个主体组</b>的版本戳与入参 {@code version} 比对，不一致即并发冲突回滚（V21）。
+     * <p>D21② 数据类上界：非 owner 只能配置自己有权访问的页面下的数据类。owner 豁免此检查。
      */
     @Transactional(rollbackFor = Exception.class)
-    public Mono<Void> saveByMenu(SaveMenuRulesCommand command) {
-        return Mono.defer(() -> {
+    public Mono<Void> saveByMenu(Long menuId, SaveMenuRulesCommand command) {
+        return checkD21UpperBound(menuId, command.getTargetClass())
+                .then(Mono.defer(() -> {
             ColumnRuleCoordinate coordinate = ColumnRuleCoordinate.of(command.getTargetClass(), command.getAction());
             List<SaveMenuRulesCommand.RuleItem> rules = command.getRules() == null ? List.of() : command.getRules();
 
@@ -201,7 +236,50 @@ public class PermissionColumnRuleCommandService {
                                 .collectList()
                                 .flatMap(existing -> replaceGroup(desiredById, desiredNew, existing));
                     });
-        }).then(invalidateGrantCaches());
+        })).then(invalidateGrantCaches());
+    }
+
+    /**
+     * D21② 数据类上界检查：非 owner 只能配置自己有权访问的页面下的数据类。
+     * <p>检查逻辑：
+     * <ol>
+     *   <li>owner 角色豁免，直接放行</li>
+     *   <li>获取 targetClass 所属的页面路径集合</li>
+     *   <li>对每个页面路径，查找对应的 menuId</li>
+     *   <li>检查当前用户是否有权访问至少一个页面</li>
+     *   <li>无权访问任何页面 → 1207 拒绝</li>
+     * </ol>
+     */
+    private Mono<Void> checkD21UpperBound(Long menuId, String targetClass) {
+        return ReactiveSecurityUtils.getCurrentUserId()
+                .flatMap(ownerRoleChecker::hasOwnerRole)
+                .flatMap(isOwner -> {
+                    if (Boolean.TRUE.equals(isOwner)) {
+                        return Mono.empty();
+                    }
+                    return checkTargetClassAccess(targetClass);
+                });
+    }
+
+    /**
+     * 检查当前用户是否有权访问 targetClass 所属的至少一个页面。
+     */
+    private Mono<Void> checkTargetClassAccess(String targetClass) {
+        Set<String> pagePaths = scanBaseline.pagePathsOf(targetClass);
+        if (pagePaths.isEmpty()) {
+            return Mono.empty();
+        }
+        return Flux.fromIterable(pagePaths)
+                .flatMap(pagePath -> sysMenuRepository.findByComponentAndMenuTypeAndDeleteStatus(pagePath, 2, false))
+                .flatMap(menu -> menuScopeValidator.isAuthorizedForCurrentUser(menu.getId()))
+                .filter(authorized -> authorized)
+                .hasElements()
+                .flatMap(hasAccess -> {
+                    if (Boolean.TRUE.equals(hasAccess)) {
+                        return Mono.<Void>empty();
+                    }
+                    return Mono.error(new MenuPermissionDeniedException());
+                });
     }
 
     /**

@@ -8,12 +8,15 @@ import com.ddd4j.domain.auth.AuthUser;
 import com.ddd4j.domain.auth.ReactiveSecurityUtils;
 import com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper;
 import com.ddd4j.infrastructure.persistence.entity.PermissionRowEntity;
+import com.ddd4j.infrastructure.persistence.entity.PermissionScopeEntity;
 import com.ddd4j.infrastructure.persistence.entity.SysDeptEntity;
 import com.ddd4j.infrastructure.persistence.entity.SysUserEntity;
 import com.ddd4j.infrastructure.persistence.entity.SysUserPostEntity;
 import com.ddd4j.infrastructure.persistence.r2dbc.PermissionRowRepository;
+import com.ddd4j.infrastructure.persistence.r2dbc.PermissionScopeRepository;
 import com.ddd4j.infrastructure.persistence.r2dbc.SysRoleRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
 import org.springframework.data.relational.core.query.Criteria;
 import org.springframework.data.relational.core.query.Query;
@@ -40,6 +43,7 @@ import java.util.stream.Collectors;
  * 合并/展开/create_by 口径（{@link #doResolve}、{@link #merge}、{@link #expandToUsernames}、
  * {@link #createByInCriteria}）一律未改（需求 §10.3 红线）。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class RowScopeResolver {
@@ -59,6 +63,8 @@ public class RowScopeResolver {
 
     private final PermissionRowRepository permissionRowRepository;
 
+    private final PermissionScopeRepository permissionScopeRepository;
+
     private final ReactiveRedisCacheHelper reactiveRedisCacheHelper;
 
     private final ObjectMapper objectMapper;
@@ -66,51 +72,50 @@ public class RowScopeResolver {
     private final MenuScopeValidator menuScopeValidator;
 
     /**
-     * 解析当前登录用户在指定菜单的有效范围（带缓存）。
-     * <p>入口挂菜单归属校验（D7，补 20260723 决策 9 的漏实现）：经 {@code resolve(AuthUser, Long)} 落地。
+     * 解析当前登录用户在指定数据类的有效范围（带缓存）。
+     * <p>入口挂菜单归属校验（D7，补 20260723 决策 9 的漏实现）：经 {@code resolve(AuthUser, String)} 落地。
      */
-    public Mono<RowScopeResult> resolve(Long menuId) {
+    public Mono<RowScopeResult> resolve(String targetClass) {
         return ReactiveSecurityUtils.getCurrentUser()
-                .flatMap(authUser -> resolve(authUser, menuId))
+                .flatMap(authUser -> resolve(authUser, targetClass))
                 .defaultIfEmpty(RowScopeResult.empty());
     }
 
     /**
-     * 解析指定用户在指定菜单的有效范围（带缓存，供生效预览复用）。
-     * <p><b>菜单归属校验（D7）</b>：menuId 必须是页面节点（menu_type=2）且当前用户在其上有
-     * {@code permission_row} 授权行，否则本方法直接返回 fail-closed 空结果（决策 9 原文），<b>不抛异常</b>。
-     * 校验在拼缓存键<b>之前</b>完成，非法 menuId 不进 {@code row:scope:} 缓存（缓存键格式与 TTL 未变）。
-     * <p>合法坐标上的判定与 {@link #doResolve} 同源（"无授权行"本来就等于空结果），因此本门禁
-     * 只收紧"目录/按钮/不存在/已删除 id"这一种输入——正是那条实测的放大绕过。
+     * 解析指定用户在指定数据类的有效范围（带缓存，供生效预览复用）。
+     * <p><b>菜单归属校验（D7）</b>：由调用方在调用本方法前自行判断（{@code MenuScopeValidator.validate(menuId)}），
+     * 本方法只负责按 {@code targetClass} 取数据范围。
+     * <p>合法坐标上的判定与 {@link #doResolve} 同源（"无授权行"本来就等于空结果）。
      * <p>ADMIN 豁免沿用 {@link #doResolve} 首行口径（常量与表达式逐字符相同，V25"豁免不变"）：
-     * ADMIN 不进门禁，仍按 menuId 无关地返回 ALL（含 menuId 为 null / 非法的静态路由页与伪造头场景）。
+     * ADMIN 不进门禁，仍按 targetClass 无关地返回 ALL。
      */
-    public Mono<RowScopeResult> resolve(AuthUser authUser, Long menuId) {
+    public Mono<RowScopeResult> resolve(AuthUser authUser, String targetClass) {
         List<String> roleCodes = authUser.getRoles();
         if (roleCodes != null && roleCodes.contains(ADMIN_ROLE_CODE)) {
-            return loadCached(authUser, menuId);
+            return loadCached(authUser, targetClass);
         }
-        return menuScopeValidator.validate(menuId)
-                .flatMap(valid -> valid
-                        ? loadCached(authUser, menuId)
-                        : Mono.just(RowScopeResult.empty()));
+        if (targetClass == null || targetClass.isBlank()) {
+            log.warn("行范围解析：targetClass 缺失，返回空结果");
+            return Mono.just(RowScopeResult.empty());
+        }
+        return loadCached(authUser, targetClass);
     }
 
     /**
      * 缓存读取（原 {@code resolve(AuthUser, Long)} 的方法体，键格式与 TTL 一字未改）。
      */
-    private Mono<RowScopeResult> loadCached(AuthUser authUser, Long menuId) {
-        String key = CACHE_KEY_PREFIX + authUser.getUserId().value() + ":" + menuId;
+    private Mono<RowScopeResult> loadCached(AuthUser authUser, String targetClass) {
+        String key = CACHE_KEY_PREFIX + authUser.getUserId().value() + ":" + targetClass;
         return reactiveRedisCacheHelper.getOrLoad(key, RowScopeResult.class, CACHE_TTL,
-                () -> doResolve(authUser, menuId));
+                () -> doResolve(authUser, targetClass));
     }
 
-    private Mono<RowScopeResult> doResolve(AuthUser authUser, Long menuId) {
+    private Mono<RowScopeResult> doResolve(AuthUser authUser, String targetClass) {
         List<String> roleCodes = authUser.getRoles();
         if (roleCodes != null && roleCodes.contains(ADMIN_ROLE_CODE)) {
             return Mono.just(RowScopeResult.all());
         }
-        if (menuId == null || roleCodes == null || roleCodes.isEmpty()) {
+        if (targetClass == null || roleCodes == null || roleCodes.isEmpty()) {
             return Mono.just(RowScopeResult.empty());
         }
         return Flux.fromIterable(roleCodes)
@@ -121,11 +126,40 @@ public class RowScopeResolver {
                         return Mono.just(RowScopeResult.empty());
                     }
                     List<Long> roleIds = roles.stream().map(r -> r.getId()).toList();
-                    return permissionRowRepository
-                            .findByRoleIdInAndMenuIdAndDeleteStatus(roleIds, menuId, false)
+                    return permissionScopeRepository
+                            .findByRoleIdInAndTargetClassAndDeleteStatus(roleIds, targetClass, false)
                             .collectList()
-                            .flatMap(this::merge);
+                            .flatMap(this::mergeScopes);
                 });
+    }
+
+    /**
+     * 合并多条 permission_scope 行：无行 = fail-closed 空结果；任一行四列全空 = ALL；否则四维度并集展开。
+     * 字段格式与 PermissionRowEntity 完全一致（都是 JSON 数组字符串），复用 parseIds() 与 expandToUsernames()。
+     */
+    public Mono<RowScopeResult> mergeScopes(List<PermissionScopeEntity> scopes) {
+        if (scopes == null || scopes.isEmpty()) {
+            return Mono.just(RowScopeResult.empty());
+        }
+        Set<Long> deptIds = new HashSet<>();
+        Set<Long> deptTreeIds = new HashSet<>();
+        Set<Long> postIds = new HashSet<>();
+        Set<Long> userIds = new HashSet<>();
+        for (PermissionScopeEntity scope : scopes) {
+            List<Long> rowDeptIds = parseIds(scope.getDeptIds());
+            List<Long> rowDeptTreeIds = parseIds(scope.getDeptTreeIds());
+            List<Long> rowPostIds = parseIds(scope.getPostIds());
+            List<Long> rowUserIds = parseIds(scope.getUserIds());
+            if (rowDeptIds.isEmpty() && rowDeptTreeIds.isEmpty() && rowPostIds.isEmpty() && rowUserIds.isEmpty()) {
+                return Mono.just(RowScopeResult.all());
+            }
+            deptIds.addAll(rowDeptIds);
+            deptTreeIds.addAll(rowDeptTreeIds);
+            postIds.addAll(rowPostIds);
+            userIds.addAll(rowUserIds);
+        }
+        return expandToUsernames(deptIds, deptTreeIds, postIds, userIds)
+                .map(RowScopeResult::of);
     }
 
     /**

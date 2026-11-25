@@ -36,7 +36,7 @@ public class GenProjectInfoQueryService {
     public Mono<ColumnScopedPageResponse> index(Long menuId, GenProjectInfoQuery query) {
         return columnCriteriaGuard.rejectIfHidden(GenProjectInfoView.class, ColumnCriteriaGuard.conditions(
                         GenProjectInfoPageQuery.Fields.tableName, query.getTableName()))
-                .then(rowScopeResolver.resolve(menuId))
+                .then(rowScopeResolver.resolve(GenProjectInfoView.class.getCanonicalName()))
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria.where(GenProjectInfoPageQuery.Fields.deleteStatus).is(false);
                     if (!ObjectUtils.isEmpty(query.getTableName())) {

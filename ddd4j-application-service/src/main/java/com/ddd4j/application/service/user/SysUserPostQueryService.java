@@ -45,7 +45,7 @@ public class SysUserPostQueryService {
         return columnCriteriaGuard.rejectIfHidden(SysUserPostView.class, ColumnCriteriaGuard.conditions(
                         SysUserPostQuery.Fields.userId, query.getUserId(),
                         SysUserPostQuery.Fields.postId, query.getPostId()))
-                .then(rowScopeResolver.resolve(menuId))
+                .then(rowScopeResolver.resolve(SysUserPostView.class.getCanonicalName()))
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria.where(SysUserPostQuery.Fields.deleteStatus).is(false);
                     if (!ObjectUtils.isEmpty(query.getUserId())) {
@@ -69,7 +69,7 @@ public class SysUserPostQueryService {
 
     public Mono<ColumnScopedPageResponse> recycle(Long menuId, SysUserPostPageQuery query) {
         Criteria baseCriteria = Criteria.where(SysUserPostQuery.Fields.deleteStatus).is(true);
-        return rowScopeResolver.resolve(menuId)
+        return rowScopeResolver.resolve(SysUserPostView.class.getCanonicalName())
                 .flatMap(scopeResult -> {
                     Criteria criteria = baseCriteria;
                     if (!scopeResult.isAll()) {

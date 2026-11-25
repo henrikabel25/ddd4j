@@ -18,12 +18,21 @@ import com.ddd4j.domain.permissionColumn.exception.PermissionColumnRuleDuplicate
 import com.ddd4j.domain.permissionColumn.exception.PermissionColumnSubjectRequiredException;
 import com.ddd4j.domain.permissionColumn.exception.PermissionColumnTargetClassInvalidException;
 import com.ddd4j.domain.permissionColumn.exception.PermissionColumnVersionConflictException;
+import com.ddd4j.application.service.permissionMenu.MenuScopeValidator;
+import com.ddd4j.application.service.role.OwnerRoleChecker;
+import com.ddd4j.domain.auth.AuthUser;
+import com.ddd4j.domain.user.UserId;
 import com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper;
 import com.ddd4j.infrastructure.persistence.entity.PermissionColumnRuleEntity;
 import com.ddd4j.infrastructure.persistence.r2dbc.PermissionColumnRuleRepository;
+import com.ddd4j.infrastructure.persistence.r2dbc.SysMenuRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.ReactiveSecurityContextHolder;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -76,9 +85,15 @@ class PermissionColumnRuleCommandServiceSaveTest {
         repository = mock(PermissionColumnRuleRepository.class);
         scanBaseline = mock(ScanBaseline.class);
         ReactiveRedisCacheHelper cacheHelper = mock(ReactiveRedisCacheHelper.class);
+        MenuScopeValidator menuScopeValidator = mock(MenuScopeValidator.class);
+        OwnerRoleChecker ownerRoleChecker = mock(OwnerRoleChecker.class);
+        SysMenuRepository sysMenuRepository = mock(SysMenuRepository.class);
+        when(ownerRoleChecker.hasOwnerRole(any())).thenReturn(Mono.just(false));
+        when(menuScopeValidator.isAuthorizedForCurrentUser(any())).thenReturn(Mono.just(true));
         service = new PermissionColumnRuleCommandService(domainRepository, factory,
                 mock(DeletePermissionColumnRuleDomainService.class), mock(RestorePermissionColumnRuleDomainService.class),
-                wipeService, repository, cacheHelper, scanBaseline, fingerprint);
+                wipeService, repository, cacheHelper, scanBaseline, fingerprint, menuScopeValidator, ownerRoleChecker, sysMenuRepository,
+                mock(com.ddd4j.application.service.permissionColumn.ColumnInventoryScanner.class));
 
         // 字段面 = 扫描产物：username 必填、id 结构字段，两者都不许打叉；phone/nickname 可以。
         when(scanBaseline.knownClassNames()).thenReturn(Set.of(VIEW));
@@ -102,7 +117,7 @@ class PermissionColumnRuleCommandServiceSaveTest {
         SaveMenuRulesCommand command = command("READ", roleGroup, List.of());
         command.setVersion("9:9:9:9");
 
-        assertThrows(PermissionColumnVersionConflictException.class, () -> service.saveByMenu(command).block());
+        assertThrows(PermissionColumnVersionConflictException.class, () -> withSecurityContext(service.saveByMenu(null, command)));
         verify(domainRepository, never()).save(any());
         verify(wipeService, never()).wipeByIds(any());
     }
@@ -113,7 +128,7 @@ class PermissionColumnRuleCommandServiceSaveTest {
         command.setTargetClass("com.ddd4j.application.service.dept.dto.SysDeptView");
 
         assertEquals(1972, assertThrows(PermissionColumnTargetClassInvalidException.class,
-                () -> service.saveByMenu(command).block()).getCode());
+                () -> withSecurityContext(service.saveByMenu(null, command))).getCode());
         verify(domainRepository, never()).save(any());
     }
 
@@ -122,7 +137,7 @@ class PermissionColumnRuleCommandServiceSaveTest {
         SaveMenuRulesCommand command = payload("DELETE", List.of(1L), List.of(), List.of("phone"));
 
         assertEquals(1973, assertThrows(PermissionColumnActionInvalidException.class,
-                () -> service.saveByMenu(command).block()).getCode());
+                () -> withSecurityContext(service.saveByMenu(null, command))).getCode());
         verify(repository, never()).findByTargetClassAndDeleteStatus(anyString(), any());
     }
 
@@ -131,7 +146,7 @@ class PermissionColumnRuleCommandServiceSaveTest {
         SaveMenuRulesCommand command = payload("READ", List.of(1L), List.of(), List.of("salary"));
 
         assertEquals(1974, assertThrows(PermissionColumnExcludedFieldUnknownException.class,
-                () -> service.saveByMenu(command).block()).getCode());
+                () -> withSecurityContext(service.saveByMenu(null, command))).getCode());
         verify(domainRepository, never()).save(any());
     }
 
@@ -140,7 +155,7 @@ class PermissionColumnRuleCommandServiceSaveTest {
         SaveMenuRulesCommand command = payload("READ", List.of(1L), List.of(), List.of("username", "id"));
 
         assertEquals(1971, assertThrows(PermissionColumnRequiredFieldMissingException.class,
-                () -> service.saveByMenu(command).block()).getCode());
+                () -> withSecurityContext(service.saveByMenu(null, command))).getCode());
         verify(domainRepository, never()).save(any());
     }
 
@@ -149,7 +164,7 @@ class PermissionColumnRuleCommandServiceSaveTest {
         SaveMenuRulesCommand command = payload("READ", List.of(), List.of(), List.of("phone"));
 
         assertEquals(1961, assertThrows(PermissionColumnSubjectRequiredException.class,
-                () -> service.saveByMenu(command).block()).getCode());
+                () -> withSecurityContext(service.saveByMenu(null, command))).getCode());
     }
 
     @Test
@@ -162,7 +177,7 @@ class PermissionColumnRuleCommandServiceSaveTest {
                 List.of(rule(null, List.of(1L), List.of(), List.of("nickname"))));
 
         assertEquals(1968, assertThrows(PermissionColumnRuleDuplicateException.class,
-                () -> service.saveByMenu(command).block()).getCode());
+                () -> withSecurityContext(service.saveByMenu(null, command))).getCode());
         verify(domainRepository, never()).save(any());
         verify(wipeService, never()).wipeByIds(any());
     }
@@ -176,7 +191,7 @@ class PermissionColumnRuleCommandServiceSaveTest {
         SaveMenuRulesCommand command = command("READ", roleGroup,
                 List.of(rule(11L, List.of(1L), List.of(), List.of("phone"))));
 
-        service.saveByMenu(command).block();
+        withSecurityContext(service.saveByMenu(null, command));
         verify(domainRepository, never()).save(any());
         verify(wipeService, never()).wipeByIds(any());
     }
@@ -188,7 +203,7 @@ class PermissionColumnRuleCommandServiceSaveTest {
         SaveMenuRulesCommand command = command("READ", roleGroup,
                 List.of(rule(11L, List.of(1L), List.of(), List.of("phone", "nickname"))));
 
-        service.saveByMenu(command).block();
+        withSecurityContext(service.saveByMenu(null, command));
 
         ArgumentCaptor<PermissionColumnRuleDomain> saved = ArgumentCaptor.forClass(PermissionColumnRuleDomain.class);
         verify(domainRepository).save(saved.capture());
@@ -210,7 +225,7 @@ class PermissionColumnRuleCommandServiceSaveTest {
         command.setVersion("0:0:0:0");
         command.setRules(List.of(rule(null, List.of(3L), List.of(), List.of("nickname"))));
 
-        service.saveByMenu(command).block();
+        withSecurityContext(service.saveByMenu(null, command));
 
         verify(domainRepository).save(any());
         verify(wipeService, never()).wipeByIds(any());
@@ -225,7 +240,7 @@ class PermissionColumnRuleCommandServiceSaveTest {
         SaveMenuRulesCommand command = command("READ", deptGroup,
                 List.of(rule(12L, List.of(3L), List.of(), List.of("phone"))));
 
-        service.saveByMenu(command).block();
+        withSecurityContext(service.saveByMenu(null, command));
 
         ArgumentCaptor<PermissionColumnRuleDomain> saved = ArgumentCaptor.forClass(PermissionColumnRuleDomain.class);
         verify(domainRepository).save(saved.capture());
@@ -240,7 +255,7 @@ class PermissionColumnRuleCommandServiceSaveTest {
         given(roleGroup, otherActionRow);
         SaveMenuRulesCommand command = command("READ", roleGroup, List.of());
 
-        service.saveByMenu(command).block();
+        withSecurityContext(service.saveByMenu(null, command));
 
         ArgumentCaptor<List<Long>> wiped = ArgumentCaptor.forClass(List.class);
         verify(wipeService).wipeByIds(wiped.capture());
@@ -377,5 +392,24 @@ class PermissionColumnRuleCommandServiceSaveTest {
         } catch (JsonProcessingException ex) {
             throw new IllegalStateException(ex);
         }
+    }
+
+    /**
+     * Wraps a Mono with the reactive security context so that {@code ReactiveSecurityUtils.getCurrentUserId()}
+     * can resolve the test user.
+     */
+    private <T> T withSecurityContext(Mono<T> mono) {
+        AuthUser testUser = new AuthUser();
+        testUser.setUserId(new UserId(1L));
+        testUser.setUsername("test");
+        testUser.setLockStatus(false);
+        testUser.setRoles(List.of("admin"));
+        testUser.setPermissions(List.of());
+        testUser.setMenuIds(List.of(1L, 2L, 3L));
+        UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
+                testUser, null, testUser.getAuthorities());
+        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
+        securityContext.setAuthentication(authentication);
+        return mono.contextWrite(ReactiveSecurityContextHolder.withSecurityContext(Mono.just(securityContext))).block();
     }
 }

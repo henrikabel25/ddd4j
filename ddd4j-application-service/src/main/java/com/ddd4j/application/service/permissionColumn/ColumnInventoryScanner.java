@@ -8,6 +8,7 @@ import org.springframework.context.annotation.ClassPathScanningCandidateComponen
 import org.springframework.context.event.EventListener;
 import org.springframework.core.type.filter.TypeFilter;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Mono;
 
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Field;
@@ -27,6 +28,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 数据类扫描器（本期唯一的"新能力"）：列权限的坐标从"菜单"换成"数据类 + 动作"以后，
@@ -143,6 +145,9 @@ public class ColumnInventoryScanner {
 
     private final ReactiveRedisCacheHelper reactiveRedisCacheHelper;
 
+    /** D24 单例加锁位：保证同一时刻只有一轮全类路径扫描在跑。 */
+    private final AtomicBoolean refreshing = new AtomicBoolean(false);
+
     /**
      * 内置组的必填字段：扫描器自己算 requiredFields 与配置台读清单都走这一个方法，不留第二处口径。
      */
@@ -202,6 +207,24 @@ public class ColumnInventoryScanner {
      */
     public ScanBaseline.ScanResult refresh() {
         return scan();
+    }
+
+    /**
+     * 单例加锁版重扫（03-UI稿 §5 D24「全局单例加锁」）：同一时刻只跑一轮全类路径扫描，
+     * 后来的并发调用直接顶用当前基线（前一轮很快就覆盖了它），不排队、不起第二轮。
+     * <p>扫描是反射 + 一次 Redis 写，属阻塞操作，放 {@code boundedElastic}，不占事件循环。
+     * <p>失败口径沿用 {@link #scan()} 的 fail-open：任何异常只 WARN 并返回上一份基线，基线不动。
+     */
+    public Mono<ScanBaseline.ScanResult> refreshExclusive() {
+        return Mono.defer(() -> {
+            if (!refreshing.compareAndSet(false, true)) {
+                log.info("列权限清单已有一轮刷新在跑，本次直接复用当前基线");
+                return Mono.just(scanBaseline.current());
+            }
+            return Mono.fromCallable(this::scan)
+                    .subscribeOn(reactor.core.scheduler.Schedulers.boundedElastic())
+                    .doFinally(signal -> refreshing.set(false));
+        });
     }
 
     // ------------------------------------------------------------------ 数据类清单

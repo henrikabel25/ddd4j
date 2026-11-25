@@ -1,0 +1,100 @@
+package com.ddd4j.application.service.permissionRow;
+
+import com.ddd4j.domain.auth.AuthUser;
+import com.ddd4j.domain.user.UserId;
+import com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper;
+import com.ddd4j.infrastructure.persistence.entity.SysRoleEntity;
+import com.ddd4j.infrastructure.persistence.r2dbc.SysRoleRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Supplier;
+
+class RowScopeResolverTargetClassTest {
+
+    private SysRoleRepository sysRoleRepository;
+    private ReactiveRedisCacheHelper reactiveRedisCacheHelper;
+    private ObjectMapper objectMapper;
+    private RowScopeResolver resolver;
+
+    @BeforeEach
+    void setUp() {
+        sysRoleRepository = Mockito.mock(SysRoleRepository.class);
+        reactiveRedisCacheHelper = Mockito.mock(ReactiveRedisCacheHelper.class);
+        objectMapper = new ObjectMapper();
+        
+        // Mock cache to bypass caching and go straight to DB
+        Mockito.when(reactiveRedisCacheHelper.getOrLoad(Mockito.anyString(), Mockito.any(), Mockito.any(Duration.class), Mockito.any(Supplier.class)))
+                .thenAnswer(invocation -> {
+                    Supplier<?> supplier = invocation.getArgument(3);
+                    return Mono.fromSupplier(supplier).flatMap(m -> (Mono) m);
+                });
+        
+        resolver = new RowScopeResolver(null, sysRoleRepository, null, null, reactiveRedisCacheHelper, objectMapper, null);
+    }
+
+    @Test
+    void resolveWithNullTargetClassShouldReturnEmpty() {
+        AuthUser authUser = new AuthUser();
+        authUser.setUserId(new UserId(1L));
+        authUser.setUsername("zhangsan");
+        StepVerifier.create(resolver.resolve(authUser, (String) null))
+                .assertNext(result -> org.junit.jupiter.api.Assertions.assertEquals(Set.of(), result.getVisibleUsernames()))
+                .verifyComplete();
+    }
+
+    @Test
+    void resolveWithBlankTargetClassShouldReturnEmpty() {
+        AuthUser authUser = new AuthUser();
+        authUser.setUserId(new UserId(1L));
+        authUser.setUsername("zhangsan");
+        StepVerifier.create(resolver.resolve(authUser, ""))
+                .assertNext(result -> org.junit.jupiter.api.Assertions.assertEquals(Set.of(), result.getVisibleUsernames()))
+                .verifyComplete();
+    }
+
+    @Test
+    void resolveWithAdminShouldReturnAll() {
+        AuthUser admin = new AuthUser();
+        admin.setUserId(new UserId(1L));
+        admin.setUsername("admin");
+        admin.setRoles(List.of("ADMIN"));
+        StepVerifier.create(resolver.resolve(admin, "com.example.SysUserView"))
+                .assertNext(result -> org.junit.jupiter.api.Assertions.assertTrue(result.isAll()))
+                .verifyComplete();
+    }
+
+    @Test
+    void resolveWithNoRolesShouldReturnEmpty() {
+        AuthUser user = new AuthUser();
+        user.setUserId(new UserId(1L));
+        user.setUsername("zhangsan");
+        user.setRoles(List.of());
+
+        StepVerifier.create(resolver.resolve(user, "com.example.SysUserView"))
+                .assertNext(result -> org.junit.jupiter.api.Assertions.assertEquals(Set.of(), result.getVisibleUsernames()))
+                .verifyComplete();
+    }
+
+    @Test
+    void resolveWithNonExistentRoleShouldReturnEmpty() {
+        AuthUser user = new AuthUser();
+        user.setUserId(new UserId(1L));
+        user.setUsername("zhangsan");
+        user.setRoles(List.of("ROLE_NONEXISTENT"));
+        
+        Mockito.when(sysRoleRepository.findByRoleCodeAndDeleteStatusFalse("ROLE_NONEXISTENT"))
+                .thenReturn(Mono.empty());
+
+        StepVerifier.create(resolver.resolve(user, "com.example.SysUserView"))
+                .assertNext(result -> org.junit.jupiter.api.Assertions.assertEquals(Set.of(), result.getVisibleUsernames()))
+                .verifyComplete();
+    }
+}

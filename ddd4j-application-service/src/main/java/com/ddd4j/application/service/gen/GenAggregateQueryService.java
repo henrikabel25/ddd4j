@@ -39,7 +39,7 @@ public class GenAggregateQueryService {
         }
         return columnCriteriaGuard.rejectIfHidden(GenAggregateView.class, ColumnCriteriaGuard.conditions(
                         GenAggregateQuery.Fields.infoId, query.getInfoId()))
-                .then(rowScopeResolver.resolve(menuId))
+                .then(rowScopeResolver.resolve(GenAggregateView.class.getCanonicalName()))
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria.where(GenAggregateQuery.Fields.deleteStatus).is(false)
                             .and(GenAggregateQuery.Fields.infoId).is(query.getInfoId());

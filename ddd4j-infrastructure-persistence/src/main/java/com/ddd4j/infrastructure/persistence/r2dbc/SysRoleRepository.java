@@ -4,7 +4,10 @@ import com.ddd4j.infrastructure.persistence.entity.SysRoleEntity;
 import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+
+import java.util.List;
 
 public interface SysRoleRepository extends ReactiveCrudRepository<SysRoleEntity, Long> {
 
@@ -16,4 +19,19 @@ public interface SysRoleRepository extends ReactiveCrudRepository<SysRoleEntity,
      */
     @Query("SELECT id FROM sys_role WHERE id = :roleId FOR UPDATE")
     Mono<Long> lockByIdForUpdate(Long roleId);
+
+    /**
+     * 统计活跃的 owner 角色数量（owner_status=true 且 delete_status=false）。
+     */
+    Mono<Long> countByOwnerStatusTrueAndDeleteStatusFalse();
+
+    /**
+     * 查找所有活跃的 owner 角色。
+     */
+    Flux<SysRoleEntity> findByOwnerStatusTrueAndDeleteStatusFalse();
+
+    /**
+     * 统计指定 id 列表中活跃的 owner 角色数量。
+     */
+    Mono<Long> countByIdInAndOwnerStatusTrueAndDeleteStatusFalse(List<Long> ids);
 }

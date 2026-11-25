@@ -45,7 +45,8 @@ class PermissionColumnRuleConsoleTest {
         scanBaseline = mock(ScanBaseline.class);
         queryService = new PermissionColumnRuleQueryService(mock(R2dbcEntityTemplate.class),
                 mock(com.ddd4j.application.service.permissionColumn.dto.PermissionColumnRuleViewMapStruct.class),
-                new ObjectMapper(), repository, scanBaseline, new RuleSubjectFingerprint(new ObjectMapper()));
+                new ObjectMapper(), repository, scanBaseline, new RuleSubjectFingerprint(new ObjectMapper()),
+                mock(com.ddd4j.application.service.role.OwnerRoleChecker.class));
 
         when(scanBaseline.scanned(VIEW)).thenReturn(Optional.of(new ScannedClass(VIEW, ScannedClass.Source.VIEW,
                 List.of("id", "username", "phone", "nickname"), Set.of("username"), Set.of("id"),

@@ -31,7 +31,7 @@ public class SysDeptQueryService {
 
     public Mono<ColumnScopedPageResponse> index(Long menuId, SysDeptQuery query) {
         Criteria baseCriteria = Criteria.where(SysDeptQuery.Fields.deleteStatus).is(false);
-        return rowScopeResolver.resolve(menuId)
+        return rowScopeResolver.resolve(SysDeptView.class.getCanonicalName())
                 .flatMap(scopeResult -> {
                     Criteria criteria = baseCriteria;
                     if (!scopeResult.isAll()) {
@@ -47,7 +47,7 @@ public class SysDeptQueryService {
 
     public Mono<ColumnScopedPageResponse> recycle(Long menuId, SysDeptQuery query) {
         Criteria baseCriteria = Criteria.where(SysDeptQuery.Fields.deleteStatus).is(true);
-        return rowScopeResolver.resolve(menuId)
+        return rowScopeResolver.resolve(SysDeptView.class.getCanonicalName())
                 .flatMap(scopeResult -> {
                     Criteria criteria = baseCriteria;
                     if (!scopeResult.isAll()) {

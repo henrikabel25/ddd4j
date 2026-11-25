@@ -99,6 +99,28 @@ public class ScanBaseline {
     }
 
     /**
+     * 某数据类所属的页面路径集合（D21② 反查入口）。空集 = 该类不在扫描清单里，
+     * 或扫描时未绑定到任何页面（调用方按 fail-open 处理，不拦）。
+     */
+    public Set<String> pagePathsOf(String className) {
+        return scanned(className).map(ScannedClass::pagePaths).orElse(Set.of());
+    }
+
+    /**
+     * 检测失效规则：返回 permission_column 中存在但不在扫描清单里的 target_class。
+     * 调用方负责从数据库查出具体规则行，本方法只提供"哪些类已失效"的集合。
+     */
+    public Set<String> findStaleClasses(java.util.Collection<String> actualTargetClasses) {
+        if (actualTargetClasses == null || actualTargetClasses.isEmpty()) {
+            return Set.of();
+        }
+        Set<String> known = knownClassNames();
+        return actualTargetClasses.stream()
+                .filter(tc -> tc != null && !known.contains(tc))
+                .collect(java.util.stream.Collectors.toSet());
+    }
+
+    /**
      * 按<b>请求路径</b>取该接口用到的读侧数据类（生效点①的定位入口）：清单里的绑定是
      * 控制器 {@code @RequestMapping} 前缀（如 {@code /sys/user}），请求路径是
      * {@code /sys/user/index}，所以取<b>能匹配上的最长前缀</b>，只留 {@code Source.VIEW}

@@ -32,7 +32,7 @@ public class SysDictItemQueryService {
     public Mono<ColumnScopedPageResponse> index(Long menuId, SysDictItemPageQuery query) {
         return columnCriteriaGuard.rejectIfHidden(SysDictItemView.class, ColumnCriteriaGuard.conditions(
                         SysDictItemQuery.Fields.dictId, query == null ? null : query.getDictId()))
-                .then(rowScopeResolver.resolve(menuId))
+                .then(rowScopeResolver.resolve(SysDictItemView.class.getCanonicalName()))
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria
                             .where(SysDictItemQuery.Fields.deleteStatus).is(false);
@@ -55,7 +55,7 @@ public class SysDictItemQueryService {
     public Mono<ColumnScopedPageResponse> recycle(Long menuId, SysDictItemPageQuery query) {
         return columnCriteriaGuard.rejectIfHidden(SysDictItemView.class, ColumnCriteriaGuard.conditions(
                         SysDictItemQuery.Fields.dictId, query == null ? null : query.getDictId()))
-                .then(rowScopeResolver.resolve(menuId))
+                .then(rowScopeResolver.resolve(SysDictItemView.class.getCanonicalName()))
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria
                             .where(SysDictItemQuery.Fields.deleteStatus).is(true);

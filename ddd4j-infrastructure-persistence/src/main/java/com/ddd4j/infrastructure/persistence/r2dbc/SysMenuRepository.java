@@ -46,6 +46,11 @@ public interface SysMenuRepository extends ReactiveCrudRepository<SysMenuEntity,
     Flux<SysMenuEntity> findByIdInAndDeleteStatus(Collection<Long> ids, boolean deleteStatus);
 
     /**
+     * Find menus by component path (D21② 反查入口：页面路径 → menuId).
+     */
+    Mono<SysMenuEntity> findByComponentAndMenuTypeAndDeleteStatus(String component, int menuType, boolean deleteStatus);
+
+    /**
      * 行锁读取菜单行（SELECT ... FOR UPDATE）：saveByMenu 乐观锁的互斥段入口，
      * 同事务内首个语句执行，串行化同一按钮的并发全量保存。
      */

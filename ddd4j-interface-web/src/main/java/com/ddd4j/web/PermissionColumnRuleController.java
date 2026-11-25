@@ -3,10 +3,15 @@ package com.ddd4j.web;
 import com.ddd4j.application.service.permissionColumn.PermissionColumnRuleCommandService;
 import com.ddd4j.application.service.permissionColumn.PermissionColumnPreviewService;
 import com.ddd4j.application.service.permissionColumn.PermissionColumnRuleQueryService;
+import com.ddd4j.application.service.permissionColumn.StaleRulesCommandService;
+import com.ddd4j.application.service.permissionColumn.StaleRulesQueryService;
+import com.ddd4j.application.service.permissionColumn.dto.DataClassSummaryView;
 import com.ddd4j.application.service.permissionColumn.dto.PermissionColumnPreviewQuery;
 import com.ddd4j.application.service.permissionColumn.dto.PermissionColumnRuleCommand;
 import com.ddd4j.application.service.permissionColumn.dto.PermissionColumnRulePageQuery;
 import com.ddd4j.application.service.permissionColumn.dto.SaveMenuRulesCommand;
+import com.ddd4j.application.service.permissionColumn.dto.StaleRulesView;
+import com.ddd4j.application.service.permissionMenu.MenuIdRequestFilter;
 import com.ddd4j.domain.util.ApiResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +31,10 @@ public class PermissionColumnRuleController {
 
     private final PermissionColumnPreviewService previewService;
 
+    private final StaleRulesQueryService staleRulesQueryService;
+
+    private final StaleRulesCommandService staleRulesCommandService;
+
     /**
      * 规则控制台（契约 C-5）：入参 = 数据类全限定名（坐标第一段），一次返回该数据类的字段面
      * （候选/结构/必填/置灰）+ 三个动作各一份卡片（主体组规则 + 组内版本戳）。
@@ -39,14 +48,25 @@ public class PermissionColumnRuleController {
         return ApiResponse.ok(queryService.ruleConsole(targetClass));
     }
 
+    /**
+     * 数据清单（左侧面板用）：返回所有扫描到的数据类基本信息。
+     * <p>来源：{@link com.ddd4j.application.service.permissionColumn.ScanBaseline} 的内存快照。
+     */
+    @GetMapping("/dataClasses")
+    public Mono<ApiResponse> listDataClasses() {
+        return ApiResponse.ok(queryService.listDataClasses());
+    }
+
     @PostMapping("/preview")
     public Mono<ApiResponse> preview(@RequestBody @Valid PermissionColumnPreviewQuery query) {
         return ApiResponse.ok(previewService.preview(query));
     }
 
     @PostMapping("/saveByMenu")
-    public Mono<ApiResponse> saveByMenu(@RequestBody @Valid SaveMenuRulesCommand command) {
-        return ApiResponse.ok(commandService.saveByMenu(command));
+    public Mono<ApiResponse> saveByMenu(
+            @RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
+            @RequestBody @Valid SaveMenuRulesCommand command) {
+        return ApiResponse.ok(commandService.saveByMenu(menuId, command));
     }
 
     @PostMapping("/index")
@@ -82,5 +102,44 @@ public class PermissionColumnRuleController {
     @DeleteMapping("/wipe")
     public Mono<ApiResponse> wipe(@RequestParam("ids") List<Long> ids) {
         return ApiResponse.ok(commandService.wipe(ids));
+    }
+
+    /**
+     * 查询失效规则列表（序号 12：stale-rules-detection）。
+     * 返回 permission_column 中存在但不在 F2 扫描清单里的 target_class。
+     */
+    @GetMapping("/staleRules")
+    public Mono<ApiResponse> staleRules() {
+        return ApiResponse.ok(staleRulesQueryService.queryStaleRules());
+    }
+
+    /**
+     * 删除指定失效数据类的所有规则（物理删除）。
+     */
+    @PostMapping("/deleteStaleRules")
+    public Mono<ApiResponse> deleteStaleRules(@RequestParam String targetClass) {
+        return staleRulesCommandService.deleteStaleRules(targetClass)
+                .then(Mono.just(ApiResponse.empty()));
+    }
+
+    /**
+     * 迁移失效规则到新的数据类（批量更新 target_class）。
+     */
+    @PostMapping("/migrateStaleRules")
+    public Mono<ApiResponse> migrateStaleRules(
+            @RequestParam String oldTargetClass,
+            @RequestParam String newTargetClass) {
+        return staleRulesCommandService.migrateStaleRules(oldTargetClass, newTargetClass)
+                .then(Mono.just(ApiResponse.empty()));
+    }
+
+    /**
+     * 刷新数据清单基线（D24，owner 专属）：委托 {@link PermissionColumnRuleCommandService#refreshBaseline()}，
+     * 后者做双重校验（按钮码 {@code sys:columnPermission:refresh} 把入口 + 服务端判 {@code sys_role.owner_status}）
+     * 并走 {@code ColumnInventoryScanner.refreshExclusive()} 单例加锁重扫。
+     */
+    @PostMapping("/refreshBaseline")
+    public Mono<ApiResponse> refreshBaseline() {
+        return ApiResponse.ok(commandService.refreshBaseline());
     }
 }

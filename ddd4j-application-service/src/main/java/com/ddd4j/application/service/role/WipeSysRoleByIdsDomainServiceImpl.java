@@ -31,18 +31,21 @@ public class WipeSysRoleByIdsDomainServiceImpl implements WipeSysRoleByIdsDomain
 
     private final PermissionColumnRuleCommandService permissionColumnRuleCommandService;
 
+    private final OwnerRoleGuard ownerRoleGuard;
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Mono<Void> deleteByIds(List<Long> ids) {
-        return Flux.fromIterable(ids)
-                .flatMap(roleId -> sysUserRoleQueryService.queryLinkUserAndRoleByRoleId(roleId)
-                        .flatMap(ur -> {
-                            List<Long> urIds = ur.stream().map(SysUserRoleView::getId).toList();
-                            if (CollectionUtils.isEmpty(urIds)) {
-                                return Mono.empty();
-                            }
-                            return sysUserRoleCommandService.wipe(urIds);
-                        }), ReactiveSecurityUtils.concurrency())
+        return ownerRoleGuard.guard(ids)
+                .then(Flux.fromIterable(ids)
+                        .flatMap(roleId -> sysUserRoleQueryService.queryLinkUserAndRoleByRoleId(roleId)
+                                .flatMap(ur -> {
+                                    List<Long> urIds = ur.stream().map(SysUserRoleView::getId).toList();
+                                    if (CollectionUtils.isEmpty(urIds)) {
+                                        return Mono.empty();
+                                    }
+                                    return sysUserRoleCommandService.wipe(urIds);
+                                }), ReactiveSecurityUtils.concurrency()).then())
                 .then(permissionRowCommandService.cascadeWipeByRoleIds(ids))
                 .then(permissionColumnRuleCommandService.cascadeRemoveRoleIds(ids))
                 .thenMany(sysRoleRepository.deleteAllById(ids)).then();

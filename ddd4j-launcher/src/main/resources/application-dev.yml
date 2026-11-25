@@ -1,6 +1,6 @@
 spring:
   r2dbc:
-    url: r2dbc:pool:mysql://127.0.0.1:3306/test_ddd
+    url: r2dbc:pool:mysql://127.0.0.1:3306/ddd
     username: test_user
     password: QAZ123wsx456
   data:

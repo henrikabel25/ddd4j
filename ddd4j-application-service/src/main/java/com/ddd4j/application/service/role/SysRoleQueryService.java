@@ -48,7 +48,7 @@ public class SysRoleQueryService {
         return columnCriteriaGuard.rejectIfHidden(SysRoleView.class, ColumnCriteriaGuard.conditions(
                         SysRoleQuery.Fields.roleName, query.getRoleName(),
                         SysRoleQuery.Fields.roleCode, query.getRoleCode()))
-                .then(rowScopeResolver.resolve(menuId))
+                .then(rowScopeResolver.resolve(SysRoleView.class.getCanonicalName()))
                 .flatMap(scopeResult -> {
                     Criteria finalCriteria = baseCriteria;
                     if (!scopeResult.isAll()) {
@@ -68,7 +68,7 @@ public class SysRoleQueryService {
 
     public Mono<ColumnScopedPageResponse> recycle(Long menuId, SysRolePageQuery query) {
         Criteria baseCriteria = Criteria.where(SysRoleQuery.Fields.deleteStatus).is(true);
-        return rowScopeResolver.resolve(menuId)
+        return rowScopeResolver.resolve(SysRoleView.class.getCanonicalName())
                 .flatMap(scopeResult -> {
                     Criteria criteria = baseCriteria;
                     if (!scopeResult.isAll()) {

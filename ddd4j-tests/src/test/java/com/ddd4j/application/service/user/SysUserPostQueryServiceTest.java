@@ -77,7 +77,7 @@ class SysUserPostQueryServiceTest {
         SysUserPostView view = new SysUserPostView();
         view.setId(1L);
 
-        Mockito.when(rowScopeResolver.resolve(1L)).thenReturn(Mono.just(com.ddd4j.application.service.permissionRow.RowScopeResult.all()));
+        Mockito.when(rowScopeResolver.resolve(SysUserPostView.class.getCanonicalName())).thenReturn(Mono.just(com.ddd4j.application.service.permissionRow.RowScopeResult.all()));
         Mockito.when(r2dbcEntityTemplate.select(SysUserPostEntity.class).matching(any(Query.class)).all().collectList()).thenReturn(Mono.just(List.of(entity)));
         Mockito.when(r2dbcEntityTemplate.count(any(Query.class), eq(SysUserPostEntity.class))).thenReturn(Mono.just(1L));
         Mockito.when(sysUserPostViewMapStruct.toViews(List.of(entity))).thenReturn(List.of(view));
@@ -105,7 +105,7 @@ class SysUserPostQueryServiceTest {
         SysUserPostView view = new SysUserPostView();
         view.setId(1L);
 
-        Mockito.when(rowScopeResolver.resolve(1L))
+        Mockito.when(rowScopeResolver.resolve(SysUserPostView.class.getCanonicalName()))
                 .thenReturn(Mono.just(com.ddd4j.application.service.permissionRow.RowScopeResult.of(Set.of("zhangsan"))));
         Mockito.when(r2dbcEntityTemplate.select(SysUserPostEntity.class).matching(any(Query.class)).all().collectList()).thenReturn(Mono.just(List.of(entity)));
         Mockito.when(r2dbcEntityTemplate.count(any(Query.class), eq(SysUserPostEntity.class))).thenReturn(Mono.just(1L));
@@ -127,7 +127,7 @@ class SysUserPostQueryServiceTest {
         SysUserPostView view = new SysUserPostView();
         view.setId(1L);
 
-        Mockito.when(rowScopeResolver.resolve(1L)).thenReturn(Mono.just(com.ddd4j.application.service.permissionRow.RowScopeResult.all()));
+        Mockito.when(rowScopeResolver.resolve(SysUserPostView.class.getCanonicalName())).thenReturn(Mono.just(com.ddd4j.application.service.permissionRow.RowScopeResult.all()));
         Mockito.when(r2dbcEntityTemplate.select(SysUserPostEntity.class).matching(any(Query.class)).all().collectList()).thenReturn(Mono.just(List.of(entity)));
         Mockito.when(r2dbcEntityTemplate.count(any(Query.class), eq(SysUserPostEntity.class))).thenReturn(Mono.just(1L));
         Mockito.when(sysUserPostViewMapStruct.toViews(List.of(entity))).thenReturn(List.of(view));

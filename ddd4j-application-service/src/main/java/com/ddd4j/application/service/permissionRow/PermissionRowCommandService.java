@@ -2,6 +2,8 @@ package com.ddd4j.application.service.permissionRow;
 
 import com.ddd4j.application.service.permissionRow.dto.PermissionRowCommand;
 import com.ddd4j.application.service.permissionRow.dto.SaveRoleGrantsCommand;
+import com.ddd4j.application.service.role.OwnerRoleChecker;
+import com.ddd4j.domain.auth.ReactiveSecurityUtils;
 import com.ddd4j.domain.permissionRow.DeletePermissionRowDomainService;
 import com.ddd4j.domain.permissionRow.PermissionRowBasicInfo;
 import com.ddd4j.domain.permissionRow.PermissionRowDomain;
@@ -22,6 +24,7 @@ import com.ddd4j.infrastructure.persistence.r2dbc.PermissionRowRepository;
 import com.ddd4j.infrastructure.persistence.r2dbc.SysMenuRepository;
 import com.ddd4j.infrastructure.persistence.r2dbc.SysRoleRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
@@ -62,6 +65,8 @@ public class PermissionRowCommandService {
 
     private final ReactiveRedisCacheHelper reactiveRedisCacheHelper;
 
+    private final OwnerRoleChecker ownerRoleChecker;
+
     public Mono<Long> create(PermissionRowCommand command) {
         PermissionRowBasicInfo permissionRowBasicInfo = new PermissionRowBasicInfo(command.getRoleId(), command.getMenuId(), command.getDeptIds(), command.getDeptTreeIds(), command.getPostIds(), command.getUserIds());
 
@@ -92,6 +97,19 @@ public class PermissionRowCommandService {
         if (command.getRoleId() == null) {
             return Mono.error(new PermissionRowRoleIdNullException());
         }
+
+        // D21①行权限上界：只有 owner 才能授予行权限（授予他人访问权是特权操作）
+        return ReactiveSecurityUtils.getCurrentUserId()
+                .flatMap(ownerRoleChecker::hasOwnerRole)
+                .flatMap(isOwner -> {
+                    if (!Boolean.TRUE.equals(isOwner)) {
+                        return Mono.error(new AccessDeniedException("Only owner roles can grant row permissions"));
+                    }
+                    return doSaveByRole(command);
+                });
+    }
+
+    private Mono<Void> doSaveByRole(SaveRoleGrantsCommand command) {
         List<SaveRoleGrantsCommand.GrantItem> grants = command.getGrants() == null ? List.of() : command.getGrants();
 
         Set<Long> seen = new HashSet<>();

@@ -34,7 +34,7 @@ public class GenColumnBindQueryService {
     public Mono<ColumnScopedPageResponse> index(Long menuId, GenColumnBindPageQuery query) {
         return columnCriteriaGuard.rejectIfHidden(GenColumnBindView.class, ColumnCriteriaGuard.conditions(
                         GenColumnBindPageQuery.Fields.columnType, query.getColumnType()))
-                .then(rowScopeResolver.resolve(menuId))
+                .then(rowScopeResolver.resolve(GenColumnBindView.class.getCanonicalName()))
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria.where(GenColumnBindPageQuery.Fields.deleteStatus).is(false);
                     if (!ObjectUtils.isEmpty(query.getColumnType())) {
@@ -54,7 +54,7 @@ public class GenColumnBindQueryService {
     }
 
     public Mono<ColumnScopedPageResponse> recycle(Long menuId, GenColumnBindPageQuery query) {
-        return rowScopeResolver.resolve(menuId)
+        return rowScopeResolver.resolve(GenColumnBindView.class.getCanonicalName())
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria.where(GenColumnBindPageQuery.Fields.deleteStatus).is(true);
                     if (!scopeResult.isAll()) {

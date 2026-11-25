@@ -24,15 +24,18 @@ public class DeleteSysRoleByIdDomainServiceImpl implements DeleteSysRoleByIdDoma
 
     private final PermissionColumnRuleCommandService permissionColumnRuleCommandService;
 
+    private final OwnerRoleGuard ownerRoleGuard;
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Mono<Void> deleteByIds(List<Long> ids) {
-        return Flux.fromIterable(ids)
-                .flatMap(id -> sysRoleDomainRepository.load(new RoleId(id))
-                        .flatMap(domain -> {
-                            domain.delete();
-                            return sysRoleDomainRepository.save(domain);
-                        }), ReactiveSecurityUtils.concurrency()).then()
+        return ownerRoleGuard.guard(ids)
+                .then(Flux.fromIterable(ids)
+                        .flatMap(id -> sysRoleDomainRepository.load(new RoleId(id))
+                                .flatMap(domain -> {
+                                    domain.delete();
+                                    return sysRoleDomainRepository.save(domain);
+                                }), ReactiveSecurityUtils.concurrency()).then())
                 .then(permissionRowCommandService.cascadeDeleteByRoleIds(ids))
                 .then(permissionColumnRuleCommandService.cascadeRemoveRoleIds(ids));
     }

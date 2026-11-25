@@ -33,6 +33,13 @@ public class RuleConsoleView implements Serializable {
     private boolean known;
 
     /**
+     * 当前登录用户是否 owner（服务端判 {@code sys_role.owner_status}，D7 双重校验口径）。
+     * <p>配置台的「刷新数据清单」按钮与"全字段候选可放宽"据此显示（F8 明确<b>不许前端自判</b>）：
+     * 非 owner 只看到自己可见的字段、没有去叉入口、其余只给数字 N（A7/A8）。
+     */
+    private boolean owner;
+
+    /**
      * 扫描到的"哪些页面在用这份数据"（路径前缀，用于配置台左栏分组显示）。
      */
     private List<String> pagePaths;

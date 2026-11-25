@@ -60,7 +60,7 @@ public class SysMenuQueryService {
 
     public Mono<ColumnScopedPageResponse> index(Long menuId, SysMenuQuery query) {
         Criteria baseCriteria = Criteria.where(SysMenuQuery.Fields.deleteStatus).is(false);
-        return rowScopeResolver.resolve(menuId)
+        return rowScopeResolver.resolve(SysMenuView.class.getCanonicalName())
                 .flatMap(scopeResult -> {
                     Criteria criteria = baseCriteria;
                     if (!scopeResult.isAll()) {
@@ -162,7 +162,7 @@ public class SysMenuQueryService {
 
     public Mono<ColumnScopedPageResponse> recycle(Long menuId, SysMenuQuery query) {
         Criteria baseCriteria = Criteria.where(SysMenuQuery.Fields.deleteStatus).is(true);
-        return rowScopeResolver.resolve(menuId)
+        return rowScopeResolver.resolve(SysMenuView.class.getCanonicalName())
                 .flatMap(scopeResult -> {
                     Criteria criteria = baseCriteria;
                     if (!scopeResult.isAll()) {

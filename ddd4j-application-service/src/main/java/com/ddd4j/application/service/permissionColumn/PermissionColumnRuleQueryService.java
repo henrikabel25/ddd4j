@@ -3,10 +3,13 @@ package com.ddd4j.application.service.permissionColumn;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ddd4j.application.service.permissionColumn.dto.DataClassSummaryView;
 import com.ddd4j.application.service.permissionColumn.dto.PermissionColumnRulePageQuery;
 import com.ddd4j.application.service.permissionColumn.dto.PermissionColumnRuleView;
 import com.ddd4j.application.service.permissionColumn.dto.PermissionColumnRuleViewMapStruct;
 import com.ddd4j.application.service.permissionColumn.dto.RuleConsoleView;
+import com.ddd4j.application.service.role.OwnerRoleChecker;
+import com.ddd4j.domain.auth.ReactiveSecurityUtils;
 import com.ddd4j.domain.permissionColumn.ColumnRuleAction;
 import com.ddd4j.domain.permissionColumn.ColumnRuleCoordinate;
 import com.ddd4j.domain.util.PageResponse;
@@ -17,6 +20,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
 import org.springframework.data.relational.core.query.Criteria;
 import org.springframework.data.relational.core.query.Query;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
@@ -65,14 +69,48 @@ public class PermissionColumnRuleQueryService {
 
     private final RuleSubjectFingerprint fingerprint;
 
+    private final OwnerRoleChecker ownerRoleChecker;
+
     /**
      * 配置台取数（C-5 唯一的取数入口，端点 {@code POST /ruleConsole?targetClass=}）。
      * <p>类名形式非法 → 1972；类不在扫描清单里<b>不报错</b>：{@code known=false} + 空字段面 +
      * 既有规则照常返回（否则改名后的历史规则在配置台里既看不见也删不掉）。
+     * <p>{@code owner} 由服务端判（D7 双重校验，F8 禁止前端自判）；取不到当前用户按非 owner 处理。
      */
     public Mono<RuleConsoleView> ruleConsole(String targetClass) {
         String className = ColumnRuleCoordinate.requireClassName(targetClass);
-        return loadRuleRows(className).map(rows -> assemble(className, rows));
+        return ownerFlag()
+                .flatMap(owner -> loadRuleRows(className).map(rows -> assemble(className, rows, owner)));
+    }
+
+    /**
+     * 当前用户是否 owner。取不到认证主体时按 {@code false}（读模型只为界面显示提示，不该因坐标可正常
+     * 打开而报错）——与 {@code MenuScopeValidator.isAuthorizedForCurrentUser} 同一写法。
+     */
+    private Mono<Boolean> ownerFlag() {
+        return ReactiveSecurityUtils.getCurrentUserId()
+                .onErrorResume(AccessDeniedException.class, e -> Mono.empty())
+                .flatMap(ownerRoleChecker::hasOwnerRole)
+                .defaultIfEmpty(false);
+    }
+
+    /**
+     * 数据清单（左侧面板用）：返回所有扫描到的数据类基本信息。
+     * <p>来源：{@link ScanBaseline} 的内存快照，按类名排序输出。
+     */
+    public Mono<List<DataClassSummaryView>> listDataClasses() {
+        return Mono.fromCallable(() -> {
+            List<DataClassSummaryView> result = new ArrayList<>();
+            for (ScannedClass scanned : scanBaseline.current().sortedClasses()) {
+                DataClassSummaryView view = new DataClassSummaryView();
+                view.setTargetClass(scanned.className());
+                view.setSimpleName(scanned.simpleName());
+                view.setPagePaths(new ArrayList<>(scanned.pagePaths()));
+                view.setKnown(true);
+                result.add(view);
+            }
+            return result;
+        });
     }
 
     public Mono<PageResponse<PermissionColumnRuleView>> index(PermissionColumnRulePageQuery query) {
@@ -85,10 +123,11 @@ public class PermissionColumnRuleQueryService {
 
     // ------------------------------------------------------------------ 配置台组装
 
-    private RuleConsoleView assemble(String className, List<PermissionColumnRuleEntity> rows) {
+    private RuleConsoleView assemble(String className, List<PermissionColumnRuleEntity> rows, boolean owner) {
         RuleConsoleView view = new RuleConsoleView();
         view.setTargetClass(className);
         view.setSimpleName(simpleName(className));
+        view.setOwner(owner);
 
         Optional<ScannedClass> scanned = scanBaseline.scanned(className);
         view.setKnown(scanned.isPresent());

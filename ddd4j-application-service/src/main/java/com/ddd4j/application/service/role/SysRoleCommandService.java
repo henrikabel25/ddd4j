@@ -32,7 +32,7 @@ public class SysRoleCommandService {
     public Mono<Long> createRole(SysRoleCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.guardCreate(SysRoleCommand.class, command)
                 .then(Mono.defer(() -> {
-                    RoleBasicInfo roleBasicInfo = new RoleBasicInfo(command.getRoleName(), command.getRoleCode(), command.getOwnerStatus());
+                    RoleBasicInfo roleBasicInfo = new RoleBasicInfo(command.getRoleName(), command.getRoleCode(), false);
 
                     RoleExtendInfo roleExtendInfo = new RoleExtendInfo(command.getRoleDesc(), command.getRoleStatus());
 
@@ -52,7 +52,7 @@ public class SysRoleCommandService {
                 .then(Mono.defer(() -> sysRoleDomainRepository.load(new RoleId(command.getId()))))
                 .flatMap(domain -> columnScopeWriteGuard.guardUpdate(SysRoleCommand.class, command, domain)
                         .then(Mono.defer(() -> {
-                            RoleBasicInfo roleBasicInfo = new RoleBasicInfo(command.getRoleName(), command.getRoleCode(), command.getOwnerStatus());
+                            RoleBasicInfo roleBasicInfo = new RoleBasicInfo(command.getRoleName(), command.getRoleCode(), domain.getRoleBasicInfo().roleOwner());
 
                             RoleExtendInfo roleExtendInfo = new RoleExtendInfo(command.getRoleDesc(), command.getRoleStatus());
 
