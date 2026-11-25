@@ -1,7 +1,6 @@
 package com.ddd4j.application.service.role;
 
 
-import com.ddd4j.application.service.permissionColumn.ColumnResponseFilter;
 import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
 import com.ddd4j.application.service.role.dto.SysRolePageQuery;
@@ -33,7 +32,6 @@ public class SysRoleQueryService {
 
     private final RowScopeResolver rowScopeResolver;
 
-    private final ColumnResponseFilter columnResponseFilter;
 
     public Mono<ColumnScopedPageResponse> index(Long menuId, SysRolePageQuery query) {
         Criteria criteria = Criteria.where(SysRoleQuery.Fields.deleteStatus).is(false);
@@ -59,7 +57,7 @@ public class SysRoleQueryService {
                     return Mono.zip(list, count)
                             .map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), query.getPageNum(), query.getPageSize()));
                 })
-                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/sys/role/index", page));
+                .map(ColumnScopedPageResponse::of);
     }
 
     public Mono<ColumnScopedPageResponse> recycle(Long menuId, SysRolePageQuery query) {
@@ -79,7 +77,7 @@ public class SysRoleQueryService {
                     return Mono.zip(list, count)
                             .map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), query.getPageNum(), query.getPageSize()));
                 })
-                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/sys/role/recycle", page));
+                .map(ColumnScopedPageResponse::of);
     }
 
     public Mono<SysRoleView> getById(Long id) {

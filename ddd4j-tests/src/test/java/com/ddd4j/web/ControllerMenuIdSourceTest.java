@@ -58,8 +58,7 @@ class ControllerMenuIdSourceTest {
     void stubIndex() {
         Mockito.reset(sysUserQueryService);
         Mockito.when(sysUserQueryService.index(Mockito.any(), Mockito.any()))
-                .thenReturn(Mono.just(new ColumnScopedPageResponse(List.of(), 0, 1, 10,
-                        true, null, null)));
+                .thenReturn(Mono.just(new ColumnScopedPageResponse(List.of(), 0, 1, 10)));
     }
 
     @Configuration(proxyBeanMethods = false)

@@ -1,6 +1,5 @@
 package com.ddd4j.application.service.menu;
 
-import com.ddd4j.application.service.permissionColumn.ColumnResponseFilter;
 import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -54,7 +53,6 @@ public class SysMenuQueryService {
 
     private final RowScopeResolver rowScopeResolver;
 
-    private final ColumnResponseFilter columnResponseFilter;
 
     /* ==========================================================
      * Flat / paginated listing (no tree building)
@@ -74,7 +72,7 @@ public class SysMenuQueryService {
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(criteria), SysMenuEntity.class);
                     return Mono.zip(list, count).map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), 0, 0));
                 })
-                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/sys/menu/index", page));
+                .map(ColumnScopedPageResponse::of);
     }
 
     public Mono<SysMenuView> queryByMenuId(Long menuId) {
@@ -176,7 +174,7 @@ public class SysMenuQueryService {
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(criteria), SysMenuEntity.class);
                     return Mono.zip(list, count).map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), 0, 0));
                 })
-                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/sys/menu/recycle", page));
+                .map(ColumnScopedPageResponse::of);
     }
 
     /* ==========================================================

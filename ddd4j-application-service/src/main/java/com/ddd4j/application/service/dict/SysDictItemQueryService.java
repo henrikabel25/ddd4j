@@ -1,6 +1,5 @@
 package com.ddd4j.application.service.dict;
 
-import com.ddd4j.application.service.permissionColumn.ColumnResponseFilter;
 import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
 import com.ddd4j.application.service.dict.dto.*;
@@ -26,7 +25,6 @@ public class SysDictItemQueryService {
 
     private final RowScopeResolver rowScopeResolver;
 
-    private final ColumnResponseFilter columnResponseFilter;
 
     public Mono<ColumnScopedPageResponse> index(Long menuId, SysDictItemPageQuery query) {
         return rowScopeResolver.resolve(menuId)
@@ -46,7 +44,7 @@ public class SysDictItemQueryService {
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(criteria), SysDictItemEntity.class);
                     return Mono.zip(list, count).map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), query.getPageNum(), query.getPageSize()));
                 })
-                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/sys/dict/item/index", page));
+                .map(ColumnScopedPageResponse::of);
     }
 
     public Mono<ColumnScopedPageResponse> recycle(Long menuId, SysDictItemPageQuery query) {
@@ -67,7 +65,7 @@ public class SysDictItemQueryService {
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(criteria), SysDictItemEntity.class);
                     return Mono.zip(list, count).map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), query.getPageNum(), query.getPageSize()));
                 })
-                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/sys/dict/item/recycle", page));
+                .map(ColumnScopedPageResponse::of);
     }
 
     public Mono<SysDictItemView> queryItemLabelByItemValueAndDictId(Long dictId, Integer itemValue) {

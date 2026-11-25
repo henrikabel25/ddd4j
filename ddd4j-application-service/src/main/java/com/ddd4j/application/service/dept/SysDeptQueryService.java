@@ -1,6 +1,5 @@
 package com.ddd4j.application.service.dept;
 
-import com.ddd4j.application.service.permissionColumn.ColumnResponseFilter;
 import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
 import com.ddd4j.application.service.dept.dto.SysDeptQuery;
@@ -29,7 +28,6 @@ public class SysDeptQueryService {
 
     private final RowScopeResolver rowScopeResolver;
 
-    private final ColumnResponseFilter columnResponseFilter;
 
     public Mono<ColumnScopedPageResponse> index(Long menuId, SysDeptQuery query) {
         Criteria baseCriteria = Criteria.where(SysDeptQuery.Fields.deleteStatus).is(false);
@@ -44,7 +42,7 @@ public class SysDeptQueryService {
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(criteria), SysDeptEntity.class);
                     return Mono.zip(list, count).map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), 0, 0));
                 })
-                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/sys/dept/index", page));
+                .map(ColumnScopedPageResponse::of);
     }
 
     public Mono<ColumnScopedPageResponse> recycle(Long menuId, SysDeptQuery query) {
@@ -60,7 +58,7 @@ public class SysDeptQueryService {
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(criteria), SysDeptEntity.class);
                     return Mono.zip(list, count).map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), 0, 0));
                 })
-                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/sys/dept/recycle", page));
+                .map(ColumnScopedPageResponse::of);
     }
 
     public Mono<List<SysDeptView>> deptTree() {

@@ -1,6 +1,5 @@
 package com.ddd4j.application.service.gen;
 
-import com.ddd4j.application.service.permissionColumn.ColumnResponseFilter;
 import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
 import com.ddd4j.application.service.gen.dto.GenColumnBindPageQuery;
@@ -28,7 +27,6 @@ public class GenColumnBindQueryService {
 
     private final RowScopeResolver rowScopeResolver;
 
-    private final ColumnResponseFilter columnResponseFilter;
 
     public Mono<ColumnScopedPageResponse> index(Long menuId, GenColumnBindPageQuery query) {
         return rowScopeResolver.resolve(menuId)
@@ -47,7 +45,7 @@ public class GenColumnBindQueryService {
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(criteria), GenColumnBindEntity.class);
                     return Mono.zip(list, count).map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), query.getPageNum(), query.getPageSize()));
                 })
-                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/gen/column/bind/index", page));
+                .map(ColumnScopedPageResponse::of);
     }
 
     public Mono<ColumnScopedPageResponse> recycle(Long menuId, GenColumnBindPageQuery query) {
@@ -64,7 +62,7 @@ public class GenColumnBindQueryService {
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(criteria), GenColumnBindEntity.class);
                     return Mono.zip(list, count).map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), query.getPageNum(), query.getPageSize()));
                 })
-                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/gen/column/bind/recycle", page));
+                .map(ColumnScopedPageResponse::of);
     }
 
     public Mono<GenColumnBindView> queryByColumnType(String columnType) {

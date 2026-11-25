@@ -1,6 +1,5 @@
 package com.ddd4j.application.service.post;
 
-import com.ddd4j.application.service.permissionColumn.ColumnResponseFilter;
 import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
 import com.ddd4j.application.service.post.dto.SysPostPageQuery;
@@ -30,7 +29,6 @@ public class SysPostQueryService {
 
     private final RowScopeResolver rowScopeResolver;
 
-    private final ColumnResponseFilter columnResponseFilter;
 
     public Mono<ColumnScopedPageResponse> index(Long menuId, SysPostQuery query) {
         Criteria baseCriteria = Criteria.where(SysPostQuery.Fields.deleteStatus).is(false);
@@ -45,7 +43,7 @@ public class SysPostQueryService {
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(criteria), SysPostEntity.class);
                     return Mono.zip(list, count).map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), 0, 0));
                 })
-                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/sys/post/index", page));
+                .map(ColumnScopedPageResponse::of);
     }
 
     public Mono<ColumnScopedPageResponse> recycle(Long menuId, SysPostQuery query) {
@@ -61,7 +59,7 @@ public class SysPostQueryService {
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(criteria), SysPostEntity.class);
                     return Mono.zip(list, count).map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), 0, 0));
                 })
-                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/sys/post/recycle", page));
+                .map(ColumnScopedPageResponse::of);
     }
 
     public Mono<List<SysPostView>> postTree() {

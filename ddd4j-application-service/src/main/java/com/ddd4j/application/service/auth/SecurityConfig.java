@@ -4,6 +4,9 @@ import com.ddd4j.application.service.auth.exception.CustomAccessDeniedHandler;
 import com.ddd4j.application.service.auth.exception.CustomAuthenticationEntryPoint;
 import com.ddd4j.application.service.auth.jwt.JwtAuthenticationConverter;
 import com.ddd4j.application.service.auth.jwt.JwtReactiveAuthenticationManager;
+import com.ddd4j.application.service.permissionColumn.ColumnScopeRequestFilter;
+import com.ddd4j.application.service.permissionColumn.ColumnScopeResolver;
+import com.ddd4j.application.service.permissionColumn.ScanBaseline;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -40,6 +43,10 @@ public class SecurityConfig {
     private final CustomAccessDeniedHandler accessDeniedHandler;
 
     private final CustomAuthenticationEntryPoint authenticationEntryPoint;
+
+    private final ScanBaseline scanBaseline;
+
+    private final ColumnScopeResolver columnScopeResolver;
 
     @Bean
     public ReactiveAuthenticationManager authenticationManager(PasswordEncoder passwordEncoder) {
@@ -80,6 +87,9 @@ public class SecurityConfig {
                         .anyExchange().access(authorizationManagerConfig)
                 )
                 .addFilterAt(jwtAuthenticationWebFilter(), SecurityWebFiltersOrder.AUTHENTICATION)
+                // 排在鉴权与授权之后：403 的响应不该再花一次解析；未登录请求也不会走到这里被记成"解析失败"
+                .addFilterAfter(new ColumnScopeRequestFilter(scanBaseline, columnScopeResolver),
+                        SecurityWebFiltersOrder.AUTHORIZATION)
                 .exceptionHandling(exception -> exception
                         .accessDeniedHandler(accessDeniedHandler)
                         .authenticationEntryPoint(authenticationEntryPoint)

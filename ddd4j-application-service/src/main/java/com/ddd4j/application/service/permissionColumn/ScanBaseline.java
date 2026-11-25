@@ -99,6 +99,43 @@ public class ScanBaseline {
     }
 
     /**
+     * 按<b>请求路径</b>取该接口用到的读侧数据类（生效点①的定位入口）：清单里的绑定是
+     * 控制器 {@code @RequestMapping} 前缀（如 {@code /sys/user}），请求路径是
+     * {@code /sys/user/index}，所以取<b>能匹配上的最长前缀</b>，只留 {@code Source.VIEW}
+     * （Command 类是写侧坐标，读响应里不会出现）。
+     * <p>空集 = 这条路径在本轮扫描里没有绑定（静态资源、{@code /auth/login}、actuator、
+     * 生成模块的临时接口都会走到这里），调用方按 fail-open 原样输出（C-3）。
+     * <p>同一个前缀下可能绑多份数据类（一页多份数据是常态），全部返回，由调用方逐类解析屏蔽集。
+     */
+    public Set<String> viewClassNamesForPath(String requestPath) {
+        if (requestPath == null || requestPath.isBlank()) {
+            return Set.of();
+        }
+        String path = requestPath.trim();
+        ScanResult snapshot = current();
+        String best = null;
+        for (String page : snapshot.classesByPage().keySet()) {
+            if (page.isEmpty() || !path.startsWith(page)) {
+                continue;
+            }
+            if (best == null || page.length() > best.length()) {
+                best = page;
+            }
+        }
+        if (best == null) {
+            return Set.of();
+        }
+        Set<String> views = new LinkedHashSet<>();
+        for (String className : snapshot.classesByPage().get(best)) {
+            ScannedClass scanned = snapshot.classesByName().get(className);
+            if (scanned != null && scanned.source() == ScannedClass.Source.VIEW) {
+                views.add(className);
+            }
+        }
+        return views;
+    }
+
+    /**
      * 写侧闸门（D4 写侧 / v1 #14）：字段不在基线清单里 = 代码新加的字段，
      * owner 还没在列权限页确认过，此时<b>谁都不能提交它</b>（提权面）。
      * <p>类本身不在清单里则直接放行：那是"扫描没覆盖到的类"（例如本期未纳入的接口返回体），

@@ -1,6 +1,5 @@
 package com.ddd4j.application.service.user;
 
-import com.ddd4j.application.service.permissionColumn.ColumnResponseFilter;
 import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
 import com.ddd4j.application.service.user.dto.SysUserPageQuery;
@@ -29,7 +28,6 @@ public class SysUserQueryService {
 
     private final RowScopeResolver rowScopeResolver;
 
-    private final ColumnResponseFilter columnResponseFilter;
 
     public Mono<ColumnScopedPageResponse> index(Long menuId, SysUserPageQuery query) {
         Criteria baseCriteria = buildIndexBaseCriteria(query);
@@ -46,7 +44,7 @@ public class SysUserQueryService {
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(criteria), SysUserEntity.class);
                     return Mono.zip(list, count).map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), query.getPageNum(), query.getPageSize()));
                 })
-                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/sys/user/index", page));
+                .map(ColumnScopedPageResponse::of);
     }
 
     private Criteria buildIndexBaseCriteria(SysUserPageQuery query) {
@@ -75,7 +73,7 @@ public class SysUserQueryService {
                     Mono<Long> count = r2dbcEntityTemplate.count(Query.query(criteria), SysUserEntity.class);
                     return Mono.zip(list, count).map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), query.getPageNum(), query.getPageSize()));
                 })
-                .flatMap(page -> columnResponseFilter.filterPage(menuId, "/sys/user/recycle", page));
+                .map(ColumnScopedPageResponse::of);
     }
 
     public Mono<SysUserView> queryUserByUsername(String username) {

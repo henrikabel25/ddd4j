@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ddd4j.application.service.permissionMenu.MenuScopeValidator;
 import com.ddd4j.domain.auth.ReactiveSecurityUtils;
+import com.ddd4j.domain.permissionColumn.ColumnRuleAction;
 import com.ddd4j.domain.permissionColumn.PermissionColumnRuleBasicInfo;
 import com.ddd4j.domain.user.exception.UserNotFoundException;
 import com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper;
@@ -16,6 +17,7 @@ import com.ddd4j.infrastructure.persistence.entity.SysUserPostEntity;
 import com.ddd4j.infrastructure.persistence.entity.SysUserRoleEntity;
 import com.ddd4j.infrastructure.persistence.r2dbc.PermissionColumnRuleRepository;
 import com.ddd4j.infrastructure.persistence.r2dbc.SysRoleRepository;
+import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
@@ -104,6 +106,9 @@ public class ColumnScopeResolver {
     };
 
     private static final TypeReference<List<FieldRule>> FIELD_RULE_LIST = new TypeReference<>() {
+    };
+
+    private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {
     };
 
     private final R2dbcEntityTemplate r2dbcEntityTemplate;
@@ -453,5 +458,118 @@ public class ColumnScopeResolver {
                         .matching(Query.query(Criteria.where("id").is(id).and("deleteStatus").is(false)))
                         .one())
                 .collectMap(SysMenuEntity::getId, Function.identity());
+    }
+
+    // ================================================================== 黑名单读侧（序号 6 / F3 生效点①）
+
+    /**
+     * 当前登录请求在这些数据类上的屏蔽集（序列化层与请求过滤器用的入口）。
+     * <p>任何异常/未登录 → {@link ColumnScope#none()}（全部可见）：C-3 的口径，列权限算不出来
+     * 绝不能把业务接口打成 500 或打成空字段。
+     */
+    public Mono<ColumnScope> resolveRead(Set<String> classNames) {
+        if (classNames == null || classNames.isEmpty()) {
+            return Mono.just(ColumnScope.none());
+        }
+        return ReactiveSecurityUtils.getCurrentUser()
+                .flatMap(authUser -> loadSubjects(authUser.getUserId().value())
+                        .flatMap(subjects -> resolveRead(subjects, classNames)))
+                .defaultIfEmpty(ColumnScope.none())
+                .onErrorResume(e -> {
+                    log.warn("列权限读侧解析失败，本次全部可见（fail-open，C-3）：classes={}, cause={}",
+                            classNames, e.getMessage());
+                    return Mono.just(ColumnScope.none());
+                });
+    }
+
+    /**
+     * 指定主体快照在若干数据类上的屏蔽集（生效预览也走这里，保证与运行期同一份判定）。
+     * <p>顺序即口径：ADMIN 短路 → 逐类取组内命中规则的 {@code excluded_fields} 并集 → 组装作用域。
+     */
+    public Mono<ColumnScope> resolveRead(UserSubjects subjects, Set<String> classNames) {
+        if (subjects == null || subjects.admin() || classNames == null || classNames.isEmpty()) {
+            return Mono.just(ColumnScope.none());
+        }
+        return Flux.fromIterable(classNames)
+                .flatMap(className -> excludedFields(subjects, className)
+                        .map(fields -> Map.entry(className, fields)))
+                .collectMap(Map.Entry::getKey, Map.Entry::getValue)
+                .map(ColumnScope::of)
+                .onErrorResume(e -> {
+                    log.warn("列权限读侧解析失败，本次全部可见（fail-open，C-3）：userId={}, classes={}, cause={}",
+                            subjects.userId(), classNames, e.getMessage());
+                    return Mono.just(ColumnScope.none());
+                });
+    }
+
+    /**
+     * 单类屏蔽集，按 {@value #CACHE_KEY_PREFIX}{userId}:{类名} 缓存（key 粒度随坐标从"页面"改成"数据类"）。
+     * <p>缓存值形态与旧的页面级 {@link ColumnScopePageCache} 不同，键也不同（旧键尾段是数字页面 id），
+     * 不会互相误读；旧键自然过期即可，不做清理。
+     */
+    private Mono<Set<String>> excludedFields(UserSubjects subjects, String className) {
+        String key = CACHE_KEY_PREFIX + subjects.userId() + ":" + className;
+        return reactiveRedisCacheHelper.getOrLoad(key, ColumnScopeExclusions.class, CACHE_TTL,
+                        () -> loadExclusions(subjects, className).map(ColumnScopeExclusions::of))
+                .map(stored -> stored == null || stored.getExcludedFields() == null
+                        ? Set.<String>of()
+                        : new LinkedHashSet<>(stored.getExcludedFields()))
+                .switchIfEmpty(Mono.just(Set.of()));
+    }
+
+    /**
+     * 取该类 {@code action=READ} 的规则行，命中主体的那些把 {@code excluded_fields} 取并集。
+     * <p><b>命中口径与 D13 一致</b>：行内主体各列"或"关系——角色交集 / 直属部门精确相等 / 岗位交集 / 用户 id 相等。
+     * 第五主体 {@code dept_tree_ids}（"该部门及其以下"）<b>本序号不参与匹配</b>：递归展开是序号 11（F6）的活，
+     * 现在只按"空"处理，即只配了 dept_tree_ids 的规则行在列侧读路径上暂时不生效（已记进 05-进度）。
+     * <p>无命中 / 命中但黑名单为空 = 不屏蔽任何字段（D20：黑名单语义下"没命中"和"命中但没叉字段"是同一件事）。
+     */
+    private Mono<List<String>> loadExclusions(UserSubjects subjects, String className) {
+        return permissionColumnRuleRepository.findByTargetClassAndDeleteStatus(className, false)
+                .filter(entity -> ColumnRuleAction.READ.name().equalsIgnoreCase(
+                        entity.getAction() == null ? "" : entity.getAction()))
+                .filter(entity -> matchesSubjects(parseRule(entity), subjects))
+                .map(entity -> parseFieldNames(entity.getExcludedFields()))
+                .reduce(new LinkedHashSet<String>(), (acc, fields) -> {
+                    acc.addAll(fields);
+                    return acc;
+                })
+                .map(set -> List.copyOf(set));
+    }
+
+    /**
+     * 主体匹配沿用 {@link #matches(ParsedRule, UserSubjects)} 同一份判法（角色交集 / 直属部门精确相等 /
+     * 岗位交集 / 用户 id，行内各列"或"），不分叉出第二套。
+     */
+    private boolean matchesSubjects(ParsedRule rule, UserSubjects subjects) {
+        return matches(rule, subjects);
+    }
+
+    private List<String> parseFieldNames(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            return objectMapper.readValue(json, STRING_LIST);
+        } catch (JsonProcessingException ex) {
+            throw new RuntimeException("Failed to read permission column excluded fields", ex);
+        }
+    }
+
+    /**
+     * 缓存值：某个用户在某个数据类上被屏蔽的字段名列表。
+     * <p>留一个包装类而不是直接缓存 {@code List<String>}，是为了让形态检查有处可查
+     * （{@link ReactiveRedisCacheHelper#getOrLoad} 反序列化失败会当未命中回源）。
+     */
+    @Data
+    public static class ColumnScopeExclusions {
+
+        private List<String> excludedFields;
+
+        public static ColumnScopeExclusions of(java.util.Collection<String> fields) {
+            ColumnScopeExclusions value = new ColumnScopeExclusions();
+            value.setExcludedFields(fields == null ? List.of() : List.copyOf(fields));
+            return value;
+        }
     }
 }
