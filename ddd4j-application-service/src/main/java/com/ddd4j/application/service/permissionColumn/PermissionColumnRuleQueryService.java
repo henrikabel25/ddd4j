@@ -40,7 +40,7 @@ import java.util.Set;
  * <h2>字段面只有一个来源</h2>
  * 清单、必填、结构全部来自 {@link ScanBaseline}（F2 扫描产物），与保存校验读的是同一份——
  * 配置台显示的、保存时拒绝的、运行期屏蔽的必须是同一批字段名，否则"置灰"与"拒绝"会各说各话。
- * 页面/实体组那套派生（{@code EntityGroupResolver}、{@code FieldLockMetadata}）不再参与本读模型。
+ * 页面/实体组那套派生（{@code EntityGroupResolver} 一类）不再参与本读模型，旧的字段元数据常量表已随之删除。
  */
 @Slf4j
 @Service

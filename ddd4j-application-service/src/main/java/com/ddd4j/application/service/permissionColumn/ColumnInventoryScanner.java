@@ -43,9 +43,9 @@ import java.util.TreeSet;
  *       Lombok {@code @Data} 单层类（无父类继承、无构造器校验），所以不需要递归展开继承链以外的猜测。</li>
  *   <li><b>必填</b>：两条静态来源——字段上的 {@code @NotNull}/{@code @NotBlank}/{@code @NotEmpty}
  *       （实测出现在 {@code SaveRoleGrantsCommand}、{@code SaveMenuRulesCommand} 上），
- *       以及内置页面常量表 {@link #BUILTIN_REQUIRED_FIELDS}（D11 第二轨，从 {@code FieldLockMetadata}
- *       搬到这里，一份口径不留两处）。生成模块的 {@code gen_columns} 那一轨要查库，仍在
- *       {@code FieldLockMetadata} 里，扫描器保持无库可依。</li>
+ *       以及内置页面常量表 {@link #BUILTIN_REQUIRED_FIELDS}（D11 第二轨，本类是唯一来源）。
+ *       生成模块原先那条「查 {@code gen_columns} 拿元数据字段」的轨道随"页面 + 实体组"派生一起退场：
+ *       规则改成挂在<b>数据类</b>上之后不需要按页面猜字段，扫描器也保持无库可依。</li>
  *   <li><b>页面↔数据类</b>：扫 {@code com.ddd4j.web} 的控制器，取类上 {@code @RequestMapping} 前缀为页面路径，
  *       再顺着控制器注入的 {@code *QueryService} / {@code *CommandService} 的方法签名（泛型返回类型与入参类型）
  *       收集它们产出/消费的 View / Command 类。<b>映射不到就是空集</b>，不做名字或包名推断。</li>
@@ -64,7 +64,7 @@ public class ColumnInventoryScanner {
      * D6 结构字段豁免（清单唯一来源）：硬编码常量，任何页面、任何数据类都不许剔除
      * —— 剔了 {@code id} 行操作与编辑定位就失效，剔了 {@code version} 乐观锁形同放开并发覆盖，
      * 剔了 {@code parentId}/{@code children}/{@code hasChildren} 树展不开，剔了 {@code deleteStatus} 回收站失能。
-     * <p>{@code FieldLockMetadata} 与写侧守卫都读这一个常量，不再有第二份清单。
+     * <p>写侧守卫与配置台的置灰集都读这一个常量，不再有第二份清单。
      */
     public static final Set<String> STRUCT_FIELDS = Set.of(
             "id", "parentId", "children", "hasChildren", "version", "deleteStatus");
@@ -72,7 +72,7 @@ public class ColumnInventoryScanner {
     /**
      * 内置页面必填常量表（D11 第二轨）：键为实体组名（权限码前两段），值为 JSON 字段名。
      * 逐项对照领域校验，只收"缺了会被领域层拒绝"的字段，不收前端约定必填
-     * （口径与搬迁前完全一致，见 {@code FieldLockMetadata} 原注释；宁缺不滥，误置灰会让 owner 配不出规则）。
+     * （口径与本表搬迁前完全一致；宁缺不滥，误置灰会让 owner 配不出规则）。
      */
     private static final Map<String, Set<String>> BUILTIN_REQUIRED_FIELDS = Map.of(
             // Account 的 Username/Password record + SysUserDomainFactoryImpl 的 deptId + updateUser 的 deptId 校验
@@ -144,7 +144,7 @@ public class ColumnInventoryScanner {
     private final ReactiveRedisCacheHelper reactiveRedisCacheHelper;
 
     /**
-     * 内置组的必填字段（供 {@code FieldLockMetadata} 复用，避免搬迁后出现两份口径）。
+     * 内置组的必填字段：扫描器自己算 requiredFields 与配置台读清单都走这一个方法，不留第二处口径。
      */
     public static Set<String> builtinRequired(String group) {
         if (group == null) {

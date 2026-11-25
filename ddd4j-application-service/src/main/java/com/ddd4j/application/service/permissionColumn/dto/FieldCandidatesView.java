@@ -12,9 +12,9 @@ import java.util.List;
  *
  * <h2>D12 的三级来源（本类即其服务端可见面）</h2>
  * <ol>
- *   <li>{@link #metaCandidates} 元数据候选（第一优先级）：{@code FieldLockMetadata.fieldCandidates(pageId, group)}
- *       取 {@code gen_columns} 的 {@code prop_java_entity / prop_column_comment}；元数据缺失时为空数组
- *       （实测 17 组只有 {@code testUser:testUser} 命中），前端自动降级到 ②③；</li>
+ *   <li>{@link #metaCandidates} 元数据候选（第一优先级）：旧"按页面派生"时代取 {@code gen_columns} 的
+ *       {@code prop_java_entity / prop_column_comment}；黑名单改造后这一轨已随页面派生退场，实际恒为空数组
+ *       （元数据缺失时同样为空，实测 17 组只有 {@code testUser:testUser} 命中过），前端自动降级到 ②③；</li>
  *   <li>{@link #listApis} 该组本页<b>主列表接口</b>：前端对其中每条执行一次
  *       {@code requestClient.post(api, {pageNum:1, pageSize:1})} 取响应 key 并入候选
  *       （现行「解析字段」机制，05-dev-contracts C-5 明确"继续由前端直接调"）；
