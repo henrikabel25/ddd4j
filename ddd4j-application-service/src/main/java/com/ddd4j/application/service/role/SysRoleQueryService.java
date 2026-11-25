@@ -1,6 +1,7 @@
 package com.ddd4j.application.service.role;
 
 
+import com.ddd4j.application.service.permissionColumn.ColumnCriteriaGuard;
 import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
 import com.ddd4j.application.service.role.dto.SysRolePageQuery;
@@ -32,6 +33,8 @@ public class SysRoleQueryService {
 
     private final RowScopeResolver rowScopeResolver;
 
+    private final ColumnCriteriaGuard columnCriteriaGuard;
+
 
     public Mono<ColumnScopedPageResponse> index(Long menuId, SysRolePageQuery query) {
         Criteria criteria = Criteria.where(SysRoleQuery.Fields.deleteStatus).is(false);
@@ -42,7 +45,10 @@ public class SysRoleQueryService {
             criteria = criteria.and(SysRoleQuery.Fields.roleCode).like("%" + query.getRoleCode() + "%");
         }
         final Criteria baseCriteria = criteria;
-        return rowScopeResolver.resolve(menuId)
+        return columnCriteriaGuard.rejectIfHidden(SysRoleView.class, ColumnCriteriaGuard.conditions(
+                        SysRoleQuery.Fields.roleName, query.getRoleName(),
+                        SysRoleQuery.Fields.roleCode, query.getRoleCode()))
+                .then(rowScopeResolver.resolve(menuId))
                 .flatMap(scopeResult -> {
                     Criteria finalCriteria = baseCriteria;
                     if (!scopeResult.isAll()) {

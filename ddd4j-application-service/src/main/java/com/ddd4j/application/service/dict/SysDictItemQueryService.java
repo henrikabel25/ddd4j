@@ -1,5 +1,6 @@
 package com.ddd4j.application.service.dict;
 
+import com.ddd4j.application.service.permissionColumn.ColumnCriteriaGuard;
 import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
 import com.ddd4j.application.service.dict.dto.*;
@@ -25,9 +26,13 @@ public class SysDictItemQueryService {
 
     private final RowScopeResolver rowScopeResolver;
 
+    private final ColumnCriteriaGuard columnCriteriaGuard;
+
 
     public Mono<ColumnScopedPageResponse> index(Long menuId, SysDictItemPageQuery query) {
-        return rowScopeResolver.resolve(menuId)
+        return columnCriteriaGuard.rejectIfHidden(SysDictItemView.class, ColumnCriteriaGuard.conditions(
+                        SysDictItemQuery.Fields.dictId, query == null ? null : query.getDictId()))
+                .then(rowScopeResolver.resolve(menuId))
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria
                             .where(SysDictItemQuery.Fields.deleteStatus).is(false);
@@ -48,7 +53,9 @@ public class SysDictItemQueryService {
     }
 
     public Mono<ColumnScopedPageResponse> recycle(Long menuId, SysDictItemPageQuery query) {
-        return rowScopeResolver.resolve(menuId)
+        return columnCriteriaGuard.rejectIfHidden(SysDictItemView.class, ColumnCriteriaGuard.conditions(
+                        SysDictItemQuery.Fields.dictId, query == null ? null : query.getDictId()))
+                .then(rowScopeResolver.resolve(menuId))
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria
                             .where(SysDictItemQuery.Fields.deleteStatus).is(true);

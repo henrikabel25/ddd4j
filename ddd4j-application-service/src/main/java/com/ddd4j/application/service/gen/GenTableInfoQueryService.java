@@ -3,6 +3,7 @@ package com.ddd4j.application.service.gen;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ddd4j.application.service.gen.dto.*;
+import com.ddd4j.application.service.permissionColumn.ColumnCriteriaGuard;
 import com.ddd4j.domain.auth.ReactiveSecurityUtils;
 import com.ddd4j.domain.util.PageResponse;
 import com.ddd4j.infrastructure.cache.keys.CacheKeys;
@@ -36,10 +37,20 @@ public class GenTableInfoQueryService {
 
     private final ObjectMapper objectMapper;
 
+    private final ColumnCriteriaGuard columnCriteriaGuard;
+
     @Value("${spring.r2dbc.url:}")
     private String r2dbcUrl;
 
     public Mono<GenTableInfoPageResponse> index(GenTableInfoPageQuery query) {
+        // 这一页是裸 SQL（information_schema），不走 Criteria，所以守卫要单独接在拼 SQL 之前；
+        // SQL 是普通字符串拼接，必须包 defer，否则摘掉 defer 就是"先查库再判权限"。
+        return columnCriteriaGuard.rejectIfHidden(GenTableInfoView.class,
+                        ColumnCriteriaGuard.conditions("tableName", query.getTableName()))
+                .then(Mono.defer(() -> indexPage(query)));
+    }
+
+    private Mono<GenTableInfoPageResponse> indexPage(GenTableInfoPageQuery query) {
         String databaseName = ObjectUtils.isEmpty(query.getDatabaseName())
                 ? extractDatabaseName(r2dbcUrl)
                 : query.getDatabaseName();

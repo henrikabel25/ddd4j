@@ -1,5 +1,6 @@
 package com.ddd4j.application.service.user;
 
+import com.ddd4j.application.service.permissionColumn.ColumnCriteriaGuard;
 import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
 import com.ddd4j.application.service.user.dto.SysUserPageQuery;
@@ -28,10 +29,16 @@ public class SysUserQueryService {
 
     private final RowScopeResolver rowScopeResolver;
 
+    private final ColumnCriteriaGuard columnCriteriaGuard;
+
 
     public Mono<ColumnScopedPageResponse> index(Long menuId, SysUserPageQuery query) {
         Criteria baseCriteria = buildIndexBaseCriteria(query);
-        return rowScopeResolver.resolve(menuId)
+        // 被屏蔽字段当查询条件要报错，不许静默丢条件（F4 / v1 #7 / A3）；这一句在第一次碰库之前。
+        return columnCriteriaGuard.rejectIfHidden(SysUserView.class, ColumnCriteriaGuard.conditions(
+                        SysUserQuery.Fields.username, query.getUsername(),
+                        SysUserQuery.Fields.phone, query.getPhone()))
+                .then(rowScopeResolver.resolve(menuId))
                 .flatMap(scopeResult -> {
                     Criteria criteria = baseCriteria;
                     if (!scopeResult.isAll()) {

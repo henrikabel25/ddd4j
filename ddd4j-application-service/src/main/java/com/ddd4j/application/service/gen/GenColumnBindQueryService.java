@@ -1,5 +1,6 @@
 package com.ddd4j.application.service.gen;
 
+import com.ddd4j.application.service.permissionColumn.ColumnCriteriaGuard;
 import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
 import com.ddd4j.application.service.gen.dto.GenColumnBindPageQuery;
@@ -27,9 +28,13 @@ public class GenColumnBindQueryService {
 
     private final RowScopeResolver rowScopeResolver;
 
+    private final ColumnCriteriaGuard columnCriteriaGuard;
+
 
     public Mono<ColumnScopedPageResponse> index(Long menuId, GenColumnBindPageQuery query) {
-        return rowScopeResolver.resolve(menuId)
+        return columnCriteriaGuard.rejectIfHidden(GenColumnBindView.class, ColumnCriteriaGuard.conditions(
+                        GenColumnBindPageQuery.Fields.columnType, query.getColumnType()))
+                .then(rowScopeResolver.resolve(menuId))
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria.where(GenColumnBindPageQuery.Fields.deleteStatus).is(false);
                     if (!ObjectUtils.isEmpty(query.getColumnType())) {

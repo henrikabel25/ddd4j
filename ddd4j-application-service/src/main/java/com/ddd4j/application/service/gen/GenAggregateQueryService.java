@@ -1,6 +1,7 @@
 package com.ddd4j.application.service.gen;
 
 
+import com.ddd4j.application.service.permissionColumn.ColumnCriteriaGuard;
 import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
 import com.ddd4j.application.service.gen.dto.GenAggregatePageQuery;
@@ -29,12 +30,16 @@ public class GenAggregateQueryService {
 
     private final RowScopeResolver rowScopeResolver;
 
+    private final ColumnCriteriaGuard columnCriteriaGuard;
+
 
     public Mono<ColumnScopedPageResponse> index(Long menuId, GenAggregatePageQuery query) {
         if (ObjectUtils.isEmpty(query.getInfoId())) {
             return Mono.empty();
         }
-        return rowScopeResolver.resolve(menuId)
+        return columnCriteriaGuard.rejectIfHidden(GenAggregateView.class, ColumnCriteriaGuard.conditions(
+                        GenAggregateQuery.Fields.infoId, query.getInfoId()))
+                .then(rowScopeResolver.resolve(menuId))
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria.where(GenAggregateQuery.Fields.deleteStatus).is(false)
                             .and(GenAggregateQuery.Fields.infoId).is(query.getInfoId());

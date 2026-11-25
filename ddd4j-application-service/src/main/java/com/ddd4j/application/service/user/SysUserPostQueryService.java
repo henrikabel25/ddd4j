@@ -1,5 +1,6 @@
 package com.ddd4j.application.service.user;
 
+import com.ddd4j.application.service.permissionColumn.ColumnCriteriaGuard;
 import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
 import com.ddd4j.application.service.user.dto.SysUserPostPageQuery;
@@ -31,6 +32,8 @@ public class SysUserPostQueryService {
 
     private final RowScopeResolver rowScopeResolver;
 
+    private final ColumnCriteriaGuard columnCriteriaGuard;
+
 
     public Mono<List<SysUserPostView>> listByUserId(Long userId) {
         return sysUserPostRepository.findByUserIdAndDeleteStatusFalse(userId)
@@ -39,7 +42,10 @@ public class SysUserPostQueryService {
     }
 
     public Mono<ColumnScopedPageResponse> index(Long menuId, SysUserPostPageQuery query) {
-        return rowScopeResolver.resolve(menuId)
+        return columnCriteriaGuard.rejectIfHidden(SysUserPostView.class, ColumnCriteriaGuard.conditions(
+                        SysUserPostQuery.Fields.userId, query.getUserId(),
+                        SysUserPostQuery.Fields.postId, query.getPostId()))
+                .then(rowScopeResolver.resolve(menuId))
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria.where(SysUserPostQuery.Fields.deleteStatus).is(false);
                     if (!ObjectUtils.isEmpty(query.getUserId())) {

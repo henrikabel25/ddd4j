@@ -1,5 +1,6 @@
 package com.ddd4j.application.service.dict;
 
+import com.ddd4j.application.service.permissionColumn.ColumnCriteriaGuard;
 import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
 import com.ddd4j.application.service.dict.dto.*;
@@ -29,9 +30,14 @@ public class SysDictQueryService {
 
     private final RowScopeResolver rowScopeResolver;
 
+    private final ColumnCriteriaGuard columnCriteriaGuard;
+
 
     public Mono<ColumnScopedPageResponse> index(Long menuId, SysDictPageQuery query) {
-        return rowScopeResolver.resolve(menuId)
+        return columnCriteriaGuard.rejectIfHidden(SysDictView.class, ColumnCriteriaGuard.conditions(
+                        SysDictQuery.Fields.dictName, query.getDictName(),
+                        SysDictQuery.Fields.dictCode, query.getDictCode()))
+                .then(rowScopeResolver.resolve(menuId))
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria.where(SysDictQuery.Fields.deleteStatus).is(false);
                     if (!ObjectUtils.isEmpty(query.getDictName())) {

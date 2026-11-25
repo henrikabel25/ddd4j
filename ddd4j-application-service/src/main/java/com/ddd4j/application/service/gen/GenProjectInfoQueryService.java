@@ -1,5 +1,6 @@
 package com.ddd4j.application.service.gen;
 
+import com.ddd4j.application.service.permissionColumn.ColumnCriteriaGuard;
 import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
 import com.ddd4j.application.service.gen.dto.GenProjectInfoPageQuery;
@@ -29,9 +30,13 @@ public class GenProjectInfoQueryService {
 
     private final RowScopeResolver rowScopeResolver;
 
+    private final ColumnCriteriaGuard columnCriteriaGuard;
+
 
     public Mono<ColumnScopedPageResponse> index(Long menuId, GenProjectInfoQuery query) {
-        return rowScopeResolver.resolve(menuId)
+        return columnCriteriaGuard.rejectIfHidden(GenProjectInfoView.class, ColumnCriteriaGuard.conditions(
+                        GenProjectInfoPageQuery.Fields.tableName, query.getTableName()))
+                .then(rowScopeResolver.resolve(menuId))
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria.where(GenProjectInfoPageQuery.Fields.deleteStatus).is(false);
                     if (!ObjectUtils.isEmpty(query.getTableName())) {
