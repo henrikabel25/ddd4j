@@ -30,7 +30,7 @@ public class GenTemplateCommandService {
     }
 
     public Mono<Long> create(GenTemplateCommand command, Long menuId, String apiPath) {
-        return columnScopeWriteGuard.stripForCreate(menuId, apiPath, command)
+        return columnScopeWriteGuard.guardCreate(GenTemplateCommand.class, command)
                 .then(Mono.defer(() -> {
                     TemplateInfo info = new TemplateInfo(command.getTemplateName(), command.getTemplateContent());
                     GenTemplateDomain domain = genTemplateDomainFactory.newInstance(info);
@@ -44,8 +44,10 @@ public class GenTemplateCommandService {
     }
 
     public Mono<Void> update(GenTemplateCommand command, Long menuId, String apiPath) {
-        return genTemplateDomainRepository.load(new TemplateId(command.getId()))
-                .flatMap(domain -> columnScopeWriteGuard.backfillForUpdate(menuId, apiPath, command, domain)
+        return columnScopeWriteGuard.requireUpdateKey(GenTemplateCommand.class, command)
+                .then(genTemplateDomainRepository.load(new TemplateId(command.getId())))
+                
+                .flatMap(domain -> columnScopeWriteGuard.guardUpdate(GenTemplateCommand.class, command, domain)
                         .then(Mono.defer(() -> {
                             TemplateInfo info = new TemplateInfo(command.getTemplateName(), command.getTemplateContent());
                             domain.update(info);

@@ -30,7 +30,7 @@ public class SysPostCommandService {
     }
 
     public Mono<Long> create(SysPostCommand command, Long menuId, String apiPath) {
-        return columnScopeWriteGuard.stripForCreate(menuId, apiPath, command)
+        return columnScopeWriteGuard.guardCreate(SysPostCommand.class, command)
                 .then(Mono.defer(() -> {
                     PostBasicInfo basicInfo = new PostBasicInfo(command.getPostCode(), command.getPostName());
                     PostExtendInfo extendInfo = new PostExtendInfo(command.getParentId(), command.getSortOrder(), command.getPostStatus());
@@ -47,8 +47,9 @@ public class SysPostCommandService {
     }
 
     public Mono<Void> update(SysPostCommand command, Long menuId, String apiPath) {
-        return sysPostDomainRepository.load(new PostId(command.getId())).flatMap(domain ->
-                columnScopeWriteGuard.backfillForUpdate(menuId, apiPath, command, domain)
+        return columnScopeWriteGuard.requireUpdateKey(SysPostCommand.class, command)
+                .then(sysPostDomainRepository.load(new PostId(command.getId())))
+                .flatMap(domain -> columnScopeWriteGuard.guardUpdate(SysPostCommand.class, command, domain)
                         .then(Mono.defer(() -> {
                             PostBasicInfo basicInfo = new PostBasicInfo(command.getPostCode(), command.getPostName());
                             PostExtendInfo extendInfo = new PostExtendInfo(command.getParentId(), command.getSortOrder(), command.getPostStatus());

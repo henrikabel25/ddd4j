@@ -84,7 +84,8 @@ import java.util.stream.Collectors;
  * 旧形态值安全丢弃：形态检查不通过就当未命中，回源重算并覆盖该键，不抛异常（详见 {@link ColumnScopePageCache}）。
  *
  * <h2>公开签名（批 4 消费方依赖，勿改）</h2>
- * {@link #resolve(Long, String)}（{@code ColumnScopeWriteGuard}，读侧入口见 {@link ColumnScopeRequestFilter}）、
+ * {@link #resolve(Long, String)}（旧页面坐标入口，读侧见 {@link ColumnScopeRequestFilter}）、
+ * {@link #resolveWrite(Class, ColumnRuleAction)}（F5 写侧入口，{@code ColumnScopeWriteGuard} 按 (数据类, 动作) 取屏蔽集）、
  * {@link #resolve(UserSubjects, Long, String)}（{@code PermissionColumnPreviewService}）、
  * {@link #loadSubjects(Long)}、{@link #matches(ParsedRule, UserSubjects)}、{@link #merge(List)}、
  * {@link #parseRule(PermissionColumnRuleEntity)}、{@link #loadRulesByMenuIds(List)}、
@@ -281,8 +282,8 @@ public class ColumnScopeResolver {
 
     /**
      * api 路径规范化：单一实现已收敛到 {@link EntityGroupResolver#normalizeApi(String)}（批 3 收敛项），
-     * 本方法仅保留为既有消费方（{@code ColumnScopeWriteGuard}/{@code PermissionColumnPreviewService}）
-     * 的兼容入口。
+     * 本方法仅保留为既有消费方（{@code PermissionColumnPreviewService} 一类页面坐标调用方）的兼容入口
+     * —— F5 写侧换坐标后不再需要规范化 api（{@code ColumnScopeWriteGuard} 已不用它）。
      */
     public String normalizeApi(String apiPath) {
         return EntityGroupResolver.normalizeApi(apiPath);
@@ -491,7 +492,7 @@ public class ColumnScopeResolver {
             return Mono.just(ColumnScope.none());
         }
         return Flux.fromIterable(classNames)
-                .flatMap(className -> excludedFields(subjects, className)
+                .flatMap(className -> excludedFields(subjects, className, ColumnRuleAction.READ)
                         .map(fields -> Map.entry(className, fields)))
                 .collectMap(Map.Entry::getKey, Map.Entry::getValue)
                 .map(ColumnScope::of)
@@ -507,10 +508,11 @@ public class ColumnScopeResolver {
      * <p>缓存值形态与旧的页面级 {@link ColumnScopePageCache} 不同，键也不同（旧键尾段是数字页面 id），
      * 不会互相误读；旧键自然过期即可，不做清理。
      */
-    private Mono<Set<String>> excludedFields(UserSubjects subjects, String className) {
-        String key = CACHE_KEY_PREFIX + subjects.userId() + ":" + className;
+    private Mono<Set<String>> excludedFields(UserSubjects subjects, String className, ColumnRuleAction action) {
+        // 键尾段带动作：同一个类在 READ / CREATE / UPDATE 上是三条不同规则，共用一键会让写侧读到读侧的屏蔽集。
+        String key = CACHE_KEY_PREFIX + subjects.userId() + ":" + className + ":" + action.name();
         return reactiveRedisCacheHelper.getOrLoad(key, ColumnScopeExclusions.class, CACHE_TTL,
-                        () -> loadExclusions(subjects, className).map(ColumnScopeExclusions::of))
+                        () -> loadExclusions(subjects, className, action).map(ColumnScopeExclusions::of))
                 .map(stored -> stored == null || stored.getExcludedFields() == null
                         ? Set.<String>of()
                         : new LinkedHashSet<>(stored.getExcludedFields()))
@@ -518,15 +520,15 @@ public class ColumnScopeResolver {
     }
 
     /**
-     * 取该类 {@code action=READ} 的规则行，命中主体的那些把 {@code excluded_fields} 取并集。
+     * 取该类在指定动作（READ / CREATE / UPDATE）上的规则行，命中主体的那些把 {@code excluded_fields} 取并集。
      * <p><b>命中口径与 D13 一致</b>：行内主体各列"或"关系——角色交集 / 直属部门精确相等 / 岗位交集 / 用户 id 相等。
      * 第五主体 {@code dept_tree_ids}（"该部门及其以下"）<b>本序号不参与匹配</b>：递归展开是序号 11（F6）的活，
      * 现在只按"空"处理，即只配了 dept_tree_ids 的规则行在列侧读路径上暂时不生效（已记进 05-进度）。
      * <p>无命中 / 命中但黑名单为空 = 不屏蔽任何字段（D20：黑名单语义下"没命中"和"命中但没叉字段"是同一件事）。
      */
-    private Mono<List<String>> loadExclusions(UserSubjects subjects, String className) {
+    private Mono<List<String>> loadExclusions(UserSubjects subjects, String className, ColumnRuleAction action) {
         return permissionColumnRuleRepository.findByTargetClassAndDeleteStatus(className, false)
-                .filter(entity -> ColumnRuleAction.READ.name().equalsIgnoreCase(
+                .filter(entity -> action.name().equalsIgnoreCase(
                         entity.getAction() == null ? "" : entity.getAction()))
                 .filter(entity -> matchesSubjects(parseRule(entity), subjects))
                 .map(entity -> parseFieldNames(entity.getExcludedFields()))
@@ -554,6 +556,42 @@ public class ColumnScopeResolver {
         } catch (JsonProcessingException ex) {
             throw new RuntimeException("Failed to read permission column excluded fields", ex);
         }
+    }
+
+    /**
+     * 写侧入口（序号 7 / F5 生效点②）：当前登录用户在<b>某个 Command 类的某个动作</b>上被屏蔽的字段名。
+     * <p>与读侧 {@link #resolveRead(Set)} 同一份规则装载与主体匹配，只有动作不同 —— 分叉出第二套判法
+     * 必然出现"读看不见但写得出去"或反之。
+     * <p>口径照 C-3：未登录 / 解析异常 / ADMIN 短路 → 空集（不改写命令）。
+     */
+    public Mono<Set<String>> resolveWrite(Class<?> commandType, ColumnRuleAction action) {
+        if (commandType == null || action == null) {
+            return Mono.just(Set.of());
+        }
+        return ReactiveSecurityUtils.getCurrentUser()
+                .flatMap(authUser -> loadSubjects(authUser.getUserId().value())
+                        .flatMap(subjects -> resolveWrite(subjects, commandType, action)))
+                .defaultIfEmpty(Set.of())
+                .onErrorResume(e -> {
+                    log.warn("列权限写侧解析失败，本次不改写命令（fail-open，C-3）：command={}, action={}, cause={}",
+                            commandType.getName(), action, e.getMessage());
+                    return Mono.just(Set.of());
+                });
+    }
+
+    /**
+     * 指定主体快照在某个 Command 类上的屏蔽字段集（生效预览与单测用的重载）。
+     */
+    public Mono<Set<String>> resolveWrite(UserSubjects subjects, Class<?> commandType, ColumnRuleAction action) {
+        if (subjects == null || commandType == null || action == null || subjects.admin()) {
+            return Mono.just(Set.of());
+        }
+        return excludedFields(subjects, commandType.getName(), action)
+                .onErrorResume(e -> {
+                    log.warn("列权限写侧解析失败，本次不改写命令（fail-open，C-3）：userId={}, command={}, action={}, cause={}",
+                            subjects.userId(), commandType.getName(), action, e.getMessage());
+                    return Mono.just(Set.of());
+                });
     }
 
     /**

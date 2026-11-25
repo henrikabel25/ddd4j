@@ -26,7 +26,7 @@ public class GenProjectInfoCommandService {
     }
 
     public Mono<Long> create(GenProjectInfoCommand command, Long menuId, String apiPath) {
-        return columnScopeWriteGuard.stripForCreate(menuId, apiPath, command)
+        return columnScopeWriteGuard.guardCreate(GenProjectInfoCommand.class, command)
                 .then(Mono.defer(() -> {
                     ProjectInfo projectInfo = new ProjectInfo(command.getTableName(), command.getPackageName(), command.getClassName(), command.getModuleName(), command.getProjectName());
                     GenProjectInfoExtendInfo extendInfo = new GenProjectInfoExtendInfo(command.getRequestName());
@@ -41,8 +41,9 @@ public class GenProjectInfoCommandService {
     }
 
     public Mono<Void> update(GenProjectInfoCommand command, Long menuId, String apiPath) {
-        return genProjectInfoDomainRepository.load(new InfoId(command.getId())).flatMap(domain ->
-                columnScopeWriteGuard.backfillForUpdate(menuId, apiPath, command, domain)
+        return columnScopeWriteGuard.requireUpdateKey(GenProjectInfoCommand.class, command)
+                .then(genProjectInfoDomainRepository.load(new InfoId(command.getId())))
+                .flatMap(domain -> columnScopeWriteGuard.guardUpdate(GenProjectInfoCommand.class, command, domain)
                         .then(Mono.defer(() -> {
                             ProjectInfo projectInfo = new ProjectInfo(command.getTableName(), command.getPackageName(), command.getClassName(), command.getModuleName(), command.getProjectName());
                             GenProjectInfoExtendInfo extendInfo = new GenProjectInfoExtendInfo(command.getRequestName());

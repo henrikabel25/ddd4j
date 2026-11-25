@@ -30,7 +30,7 @@ public class SysDeptCommandService {
     }
 
     public Mono<Long> create(SysDeptCommand command, Long menuId, String apiPath) {
-        return columnScopeWriteGuard.stripForCreate(menuId, apiPath, command)
+        return columnScopeWriteGuard.guardCreate(SysDeptCommand.class, command)
                 .then(Mono.defer(() -> {
                     DeptBasicInfo basicInfo = new DeptBasicInfo(command.getDeptName());
                     DeptExtendInfo extendInfo = new DeptExtendInfo(command.getSortOrder(), command.getDeptStatus());
@@ -47,8 +47,9 @@ public class SysDeptCommandService {
     }
 
     public Mono<Void> update(SysDeptCommand command, Long menuId, String apiPath) {
-        return sysDeptDomainRepository.load(new DeptId(command.getId())).flatMap(domain ->
-                columnScopeWriteGuard.backfillForUpdate(menuId, apiPath, command, domain)
+        return columnScopeWriteGuard.requireUpdateKey(SysDeptCommand.class, command)
+                .then(sysDeptDomainRepository.load(new DeptId(command.getId())))
+                .flatMap(domain -> columnScopeWriteGuard.guardUpdate(SysDeptCommand.class, command, domain)
                         .then(Mono.defer(() -> {
                             DeptBasicInfo basicInfo = new DeptBasicInfo(command.getDeptName());
                             DeptExtendInfo extendInfo = new DeptExtendInfo(command.getSortOrder(), command.getDeptStatus());

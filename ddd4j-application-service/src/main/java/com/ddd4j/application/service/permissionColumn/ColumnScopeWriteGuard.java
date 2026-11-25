@@ -1,5 +1,8 @@
 package com.ddd4j.application.service.permissionColumn;
 
+import com.ddd4j.domain.permissionColumn.ColumnRuleAction;
+import com.ddd4j.domain.permissionColumn.exception.PermissionColumnKeyMissingException;
+import com.ddd4j.domain.permissionColumn.exception.PermissionColumnFieldLockedException;
 import com.ddd4j.domain.menu.exception.MenuPermissionDeniedException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -7,44 +10,51 @@ import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /**
- * 列级权限写路径守卫（各业务 CommandService 的统一接入点，D8/D10/D19）。
+ * 列级权限写路径守卫（生效点②，各业务 CommandService 的统一接入点，F5 / D14′）。
  *
- * <h2>口径</h2>
+ * <h2>坐标：{@code (command 类全名, 动作)}，不再是 {@code (menuId, apiPath)}</h2>
+ * 动作由<b>调用点自己声明</b>（{@link #guardCreate} 传 CREATE、{@link #guardUpdate} 传 UPDATE），
+ * 因为同一份数据的读与写本来就是两条规则行，而写侧的类名在编译期就确定，
+ * 不需要再靠请求路径反查页面（旧 D7 兜底链随 X-Menu-Id 一起废除）。
+ *
+ * <h2>黑名单语义（D5）</h2>
+ * 解析器返回的是<b>屏蔽集</b>：集内字段看不见也改不了，集外字段一律正常。
+ * 无规则 / ADMIN / 跨页共享 / 解析异常 → 屏蔽集为空 → 不动命令（fail-open，D9）。
+ *
+ * <h2>create（{@link #guardCreate}）</h2>
+ * 先做 1975（字段必须是 owner 已在清单里确认过的，见 {@link ScanBaseline#requireConfirmed}），
+ * 再把屏蔽集内字段<b>忽略提交值</b>（V9）：对象字段置 null、基本类型落类型零值（D19）。
+ * create 不拒绝整条命令：新建行不需要 id/version，被清零的必填字段由领域校验给出自然失败。
+ *
+ * <h2>update 的三态（D14′）</h2>
+ * 对每个被叉掉的字段，看命令里这个字段的<b>提交情况</b>：
+ * <ol>
+ *   <li><b>没带值</b>（对象字段 null；基本类型停在 java 零值）→ 用旧领域对象同名字段值<b>回填</b>后放行，
+ *       不报错。这是"回显被剔除 → 整表单重新提交"的正常路径（V4/V8）。</li>
+ *   <li><b>带了值且与旧值相同</b> → 放行（前端把不可见字段原值回传，不构成越权写入）。</li>
+ *   <li><b>带了值且与旧值不同</b> → 抛 {@link PermissionColumnFieldLockedException}
+ *       （错误码 1207 复用，文案键 {@code error.permissionColumn.fieldLocked} 走 i18n，
+ *       报的是"字段名 + 无权修改"这种人话，不是 {@code field is not allowed}）。</li>
+ * </ol>
+ *
+ * <h2>两道前置闸门</h2>
  * <ul>
- *   <li><b>update</b>：旧实体已 load、新命令 apply 之前，命令中白名单外字段用旧领域对象值回填
- *       （V4/V8，防"回显被剔除 → 提交清空"）；基本类型字段同样回填（D19），装不了 null 的字段
- *       绝不允许落到 java 默认值把已有数据清掉。</li>
- *   <li><b>create</b>：组装值对象之前，命令中白名单外字段忽略提交值（V9）——对象字段置 null，
- *       基本类型字段用类型零值覆盖（D19），与领域必填校验形成自然反馈。</li>
- *   <li><b>坐标只有 menuId + apiPath</b>（D8 已废除按钮后缀与 create→update→index 兜底链）：
- *       menuId 非法/缺失时本守卫<b>不再 no-op</b>，原样透传给 {@link ColumnScopeResolver#resolve(Long, String)}，
- *       由解析器按 D7 用 api 反查真实所属 (页面, 组)；反查不到 → {@code all=true} → 不剔不改（fail-open，D9）。</li>
- *   <li>ADMIN / 页面无规则 / 不命中任何规则 / 跨页共享接口 / 解析异常 → {@code all=true} → 不动命令。</li>
+ *   <li><b>1978 缺定位键</b>（{@link #requireUpdateKey}，调用点在 {@code repository.load(...)} <b>之前</b>）：
+ *       命令有 {@code id} 字段却没提交值 → 直接拒。旧实现靠
+ *       {@code findById(null)} 返回空 Mono 来"静默保存成功"，既绕过了三态判定又白刷 updateTime。</li>
+ *   <li><b>V9 整条不可改</b>：屏蔽集盖住了命令里<b>全部</b>业务字段（结构字段除外）→
+ *       {@link MenuPermissionDeniedException}，而不是"全部回填旧值后保存成功"的静默放过。</li>
  * </ul>
  *
- * <h2>V9 空并集的写侧语义</h2>
- * 命中规则但白名单为空（一个字段都不给可见）时，读侧是"整行字段全隐"（V4），写侧必须等价于
- * <b>"整条命令不可改"</b>：只把全部字段回填成旧值再保存 = 静默放过（值没变、updateTime/审计却动了），
- * 因此 {@link #backfillForUpdate} 在"命令中没有任何一个白名单内<b>业务</b>字段"时直接抛
- * {@link MenuPermissionDeniedException}（i18n {@code error.menu.permission.denied} = Access denied，
- * 错误码 1207 是既有号段，本守卫只复用，不新增 ErrorCode、不动 i18n 文案）。
- * 判定用的白名单<b>先剔除结构字段</b>：结构字段恒可写（D6），"白名单只有 id/version"同样算整条不可改。
- * create 不拒绝：V9 原文要的就是"提交值被忽略、DB 为默认/null"，
- * 必填字段被清零/置 null 后由领域校验给出自然失败（D19）。
- * 另：{@code all=false} 而 {@code visibleFields==null} 属畸形解析值（缓存旧形态/脏数据），
- * 与读侧 {@link ColumnScopeJacksonSupport} 同口径 warn + fail-open 不动命令，不当空并集去拒绝。
- *
- * <h2>D6 结构字段</h2>
- * 解析阶段 {@code byGroup} 存的是<b>纯白名单</b>（结构字段并未并入，见 {@link ColumnScopeJacksonSupport} 只在读侧序列化时并入），
- * 所以写侧自己取 {@link FieldLockMetadata#STRUCT_FIELDS} 并入 update 的可见集：
- * update 时 {@code id}/{@code version}/{@code deleteStatus} 等被回填或剥掉，领域对象就组装不出来、乐观锁也会失配，
- * 故结构字段在 update 路径<b>始终可写</b>。create 路径<b>不</b>豁免：新建行不需要 id/version（由领域与数据库生成），
- * 把它们当白名单外字段忽略反而关闭了"隐藏字段却提交成功"的主键/软删标志改写口子，且与 V9 一致。
- * 实际配置里 {@code lockedFields = 结构 ∪ 必填} 已被配置台置灰必选（D11/D6），正常规则行必含结构字段，
- * 这里的并入只是对脏规则/手写规则的兜底。
+ * <h2>D6 结构字段永不拦</h2>
+ * {@code id}/{@code version}/{@code deleteStatus} 一类结构字段即便被误勾进屏蔽集也不参与三态拒绝，
+ * 来源是扫描清单（{@link ScannedClass#structFields()}），不再是写死的 322 行常量表；
+ * 清单扫不到（该 {@code commandType} 不在基线里）时退化为空集，此时仅靠 D14′ 自身判定，不猜。
  */
 @Slf4j
 @Component
@@ -52,96 +62,185 @@ import java.util.Set;
 public class ColumnScopeWriteGuard {
 
     private final ColumnScopeResolver columnScopeResolver;
+    private final ScanBaseline scanBaseline;
 
     /**
-     * update 接入点：解析当前用户在 (pageMenuId, apiPath) 下的可见字段，白名单外字段用 oldDomain 同名字段值回填命令。
-     * menuId 非法/缺失不再直接返回——交给解析器的 D7 反查兜底；反查不到（{@code all=true}）才不动命令。
+     * create 接入点：1975 校验 + 屏蔽集内字段忽略提交值。
      *
-     * @param menuId    页面菜单 id（服务端按请求路径反查得出，可为 null / 按钮 id，解析器负责兜底）
-     * @param apiPath   本次写接口路径（组定位与 D7 反查用）
-     * @param command   业务命令 DTO
-     * @param oldDomain 已加载的旧领域对象（回填来源）
+     * @param commandType 命令 DTO 的 java 类（规则表的 {@code target_class}）
+     * @param command     已绑定的命令对象
      */
-    public Mono<Void> backfillForUpdate(Long menuId, String apiPath, Object command, Object oldDomain) {
-        if (command == null || oldDomain == null) {
+    public Mono<Void> guardCreate(Class<?> commandType, Object command) {
+        if (commandType == null || command == null) {
             return Mono.empty();
         }
-        return columnScopeResolver.resolve(menuId, apiPath)
-                .flatMap(result -> {
-                    if (result.isAll()) {
+        // fromRunnable 只发 onComplete、不发 onNext，所以这里必须 then()：写成 flatMap 会让整段忽略逻辑永不执行。
+        return Mono.fromRunnable(() -> requireConfirmedFields(commandType, command))
+                .then(Mono.defer(() -> columnScopeResolver.resolveWrite(commandType, ColumnRuleAction.CREATE)))
+                .doOnNext(hidden -> {
+                    if (!hidden.isEmpty()) {
+                        ColumnFieldIntrospector.stripHidden(command, hidden);
+                        log.debug("column scope create 忽略屏蔽字段提交值: {} {}", commandType.getSimpleName(), hidden);
+                    }
+                })
+                .then();
+    }
+
+    /**
+     * update 的前置闸门：<b>缺定位键 1978</b>，必须在 {@code repository.load(...)} <b>之前</b>调。
+     * <p>放在 {@link #guardUpdate} 里面是没用的——旧实现在 {@code findById(null)} 上返回空 Mono，
+     * {@code flatMap} 根本不执行，整条链静默走完 = "保存成功但一行没改"（v1 #12 要堵的就是这个假成功）。
+     *
+     * @param commandType 命令 DTO 的 java 类
+     * @param command     已绑定的命令对象
+     */
+    public Mono<Void> requireUpdateKey(Class<?> commandType, Object command) {
+        if (commandType == null || command == null) {
+            return Mono.empty();
+        }
+        return Mono.fromRunnable(() -> requireLocatorKey(commandType, command)).then();
+    }
+
+    /**
+     * update 接入点：1975 + D14′ 三态 + V9 整条拒绝。定位键判空是 {@link #requireUpdateKey}，
+     * 因为那一关必须赶在 load 之前，本方法已经在 load 之后了。
+     *
+     * @param commandType 命令 DTO 的 java 类
+     * @param command     已绑定的命令对象
+     * @param oldDomain   已加载的旧领域对象（三态比对与回填的来源）；为 null 时无从比对，按 fail-open 不动命令
+     */
+    public Mono<Void> guardUpdate(Class<?> commandType, Object command, Object oldDomain) {
+        if (commandType == null || command == null) {
+            return Mono.empty();
+        }
+        // defer：1975/1978 是抛异常式闸门，不套 defer 就会在装配阶段直接抛给调用方，
+        // 业务链拿不到 onError（CommandService 里 guardUpdate 是在 flatMap 内被调用的）。
+        return Mono.defer(() -> guardUpdateNow(commandType, command, oldDomain));
+    }
+
+    private Mono<Void> guardUpdateNow(Class<?> commandType, Object command, Object oldDomain) {
+        requireConfirmedFields(commandType, command);
+        if (oldDomain == null) {
+            log.warn("column scope update 没有旧领域对象可比对（oldDomain=null），跳过三态, commandType={}",
+                    commandType.getSimpleName());
+            return Mono.empty();
+        }
+        Set<String> struct = structFields(commandType);
+        return columnScopeResolver.resolveWrite(commandType, ColumnRuleAction.UPDATE)
+                .flatMap(hidden -> {
+                    if (hidden.isEmpty()) {
                         return Mono.empty();
                     }
-                    Set<String> whitelist = whitelist(result);
-                    if (whitelist == null) {
-                        log.warn("column scope update got malformed visibleFields=null with all=false, fail-open 不回填, apiPath={}", apiPath);
-                        return Mono.empty();
-                    }
-                    if (!ColumnFieldIntrospector.hasWritableField(command, withoutStructFields(whitelist))) {
-                        // V9：白名单为空 / 只剩结构字段 / 剩下的键本命令根本没有 = 整条命令不可改，
-                        // 显式拒绝而不是把全部字段回填旧值后静默保存成功（updateTime/审计会白动一次）。
-                        log.warn("column scope write denied: 命中规则但命令内无可改字段（白名单 {}），拒绝整条 update, apiPath={}",
-                                whitelist, apiPath);
+                    Set<String> guarded = withoutStructFields(struct, hidden);
+                    if (!hasWritableBusinessField(command, struct, guarded)) {
+                        // 命令里业务字段全被叉（结构字段不参与判定）= 整条不可改，
+                        // V9 要显式拒绝，而不是"全部回填旧值后保存成功"那种刷脏 updateTime 的静默放过。
+                        log.warn("column scope write denied: 命令内业务字段全在屏蔽集（{}），拒绝整条 update, commandType={}",
+                                hidden, commandType.getSimpleName());
                         return Mono.error(new MenuPermissionDeniedException());
                     }
-                    ColumnFieldIntrospector.backfill(command, oldDomain, withStructFields(whitelist));
+                    for (String field : guarded) {
+                        Mono<Void> verdict = judgeField(commandType, command, oldDomain, field);
+                        if (verdict != null) {
+                            return verdict;
+                        }
+                    }
                     return Mono.empty();
                 })
                 .then();
     }
 
     /**
-     * create 接入点：解析当前用户在 (pageMenuId, apiPath) 下的可见字段，白名单外字段忽略提交值（D19）。
-     * menuId 非法/缺失不再直接返回——交给解析器的 D7 反查兜底；反查不到（{@code all=true}）才不动命令。
-     *
-     * @param menuId  页面菜单 id（服务端按请求路径反查得出，可为 null / 按钮 id，解析器负责兜底）
-     * @param apiPath 本次写接口路径（组定位与 D7 反查用）
-     * @param command 业务命令 DTO
+     * 单个屏蔽字段的三态判定。返回 {@code null} 表示"这个字段放行，继续看下一个"
+     * （分支①回填完、分支②同值、以及该字段在本命令里根本没有值）；返回 Mono 表示已得出结论。
      */
-    public Mono<Void> stripForCreate(Long menuId, String apiPath, Object command) {
-        if (command == null) {
-            return Mono.empty();
+    private Mono<Void> judgeField(Class<?> commandType, Object command, Object oldDomain, String field) {
+        Class<?> fieldType = ColumnFieldIntrospector.fieldType(command, field);
+        if (fieldType == null) {
+            return null;
         }
-        return columnScopeResolver.resolve(menuId, apiPath)
-                .doOnNext(result -> {
-                    if (result.isAll()) {
-                        return;
-                    }
-                    Set<String> whitelist = whitelist(result);
-                    if (whitelist == null) {
-                        log.warn("column scope create got malformed visibleFields=null with all=false, fail-open 不动命令, apiPath={}", apiPath);
-                        return;
-                    }
-                    ColumnFieldIntrospector.strip(command, whitelist);
-                })
-                .then();
+        Object submitted = ColumnFieldIntrospector.readValue(command, field);
+        if (submitted == ColumnFieldIntrospector.ABSENT) {
+            return null;
+        }
+        if (ColumnFieldIntrospector.isUnsubmitted(submitted, fieldType)) {
+            ColumnFieldIntrospector.backfillOne(command, oldDomain, field);
+            log.debug("column scope update 分支①（未提交）回填旧值: {}#{}", commandType.getSimpleName(), field);
+            return null;
+        }
+        Object oldValue = ColumnFieldIntrospector.oldValue(oldDomain, field, fieldType);
+        if (oldValue != ColumnFieldIntrospector.ABSENT
+                && Objects.equals(ColumnFieldIntrospector.canonical(submitted), ColumnFieldIntrospector.canonical(oldValue))) {
+            log.debug("column scope update 分支②（同值）放行: {}#{}", commandType.getSimpleName(), field);
+            return null;
+        }
+        log.warn("column scope write denied: 字段 {}#{} 被叉且提交值与旧值不同，拒绝, submitted={}, old={}",
+                commandType.getSimpleName(), field, ColumnFieldIntrospector.canonical(submitted),
+                oldValue == ColumnFieldIntrospector.ABSENT ? "<无同名旧字段>" : ColumnFieldIntrospector.canonical(oldValue));
+        return Mono.error(new PermissionColumnFieldLockedException(field));
     }
 
     /**
-     * 解析结果里的<b>纯白名单</b>（{@code all=false} 时 visibleFields 即命中规则 field_rules 的 key 并集，可能为空）。
-     * 原样返回，可能为 {@code null} —— 那是畸形值（{@code all=false} 却没有字段集合），
-     * 由调用方按"与读侧 {@link ColumnScopeJacksonSupport} 同口径 fail-open"处理，绝不当成空并集去拒绝整条命令。
+     * 1978：命令类声明了 {@code id} 字段却没带定位键 —— 更新定位不到行，旧实现会在
+     * {@code findById(null)} 上空跑（既不报错也不改数据），这里显式拒绝。
+     * 类上没有 {@code id} 字段（按业务键更新的命令）直接跳过，不猜。
      */
-    private static Set<String> whitelist(ColumnScopeResult result) {
-        return result.getVisibleFields();
+    private static void requireLocatorKey(Class<?> commandType, Object command) {
+        Object id = ColumnFieldIntrospector.readValue(command, "id");
+        if (id == ColumnFieldIntrospector.ABSENT) {
+            return;
+        }
+        boolean missing = id == null || (id instanceof CharSequence text && text.toString().isBlank());
+        if (missing) {
+            throw new PermissionColumnKeyMissingException(commandType == null ? null : commandType.getSimpleName());
+        }
     }
 
     /**
-     * update 的可见集 = 白名单 ∪ {@link FieldLockMetadata#STRUCT_FIELDS}（D6 写侧并入，读侧由 {@link ColumnScopeJacksonSupport} 出口统一负责）。
+     * 1975：命令里<b>真正带了提交值</b>的字段必须在扫描清单里存在（代码新增字段 owner 尚未确认 → 谁都不能写）。
+     * 只看"有值"的字段，避免"屏蔽字段没填 → 回填旧值"的正常路径被 1975 抢着报（D14′ 分支①优先）。
      */
-    private static Set<String> withStructFields(Set<String> whitelist) {
-        Set<String> writable = new LinkedHashSet<>(whitelist);
-        writable.addAll(FieldLockMetadata.STRUCT_FIELDS);
-        return writable;
+    private void requireConfirmedFields(Class<?> commandType, Object command) {
+        List<String> names = ColumnFieldIntrospector.businessFieldNames(command);
+        for (String name : names) {
+            Class<?> fieldType = ColumnFieldIntrospector.fieldType(command, name);
+            Object value = ColumnFieldIntrospector.readValue(command, name);
+            if (value == ColumnFieldIntrospector.ABSENT
+                    || ColumnFieldIntrospector.isUnsubmitted(value, fieldType)) {
+                continue;
+            }
+            scanBaseline.requireConfirmed(commandType, name);
+        }
     }
 
     /**
-     * V9 判定用的白名单 = 白名单 − {@link FieldLockMetadata#STRUCT_FIELDS}：
-     * 结构字段本来就恒可写（D6），它们勾得再多也不构成"这条命令有可改的业务字段"，
-     * 否则"白名单只有 id/version"会退化成回填全部旧值后静默保存成功。
+     * V9 判定（黑名单版）：命令里是否还有<b>至少一个</b>既不是结构字段、也没被叉掉的业务字段。
+     * 只看结构字段（{@code id} 一类）不算数——它们恒可写（D6），勾掉全部业务字段却留着 id 同样是一条改不了任何东西的命令。
      */
-    private static Set<String> withoutStructFields(Set<String> whitelist) {
-        Set<String> business = new LinkedHashSet<>(whitelist);
-        business.removeAll(FieldLockMetadata.STRUCT_FIELDS);
-        return business;
+    private static boolean hasWritableBusinessField(Object command, Set<String> struct, Set<String> hidden) {
+        for (String name : ColumnFieldIntrospector.businessFieldNames(command)) {
+            if (!struct.contains(name) && !hidden.contains(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 三态判定用的屏蔽集 = 屏蔽集 − 结构字段（D6：结构字段被回填或剥掉会让领域对象组装不出来、
+     * 乐观锁失配，所以永不参与"提交值异于旧值 → 拒绝"）。
+     */
+    private static Set<String> withoutStructFields(Set<String> struct, Set<String> hidden) {
+        Set<String> guarded = new LinkedHashSet<>(hidden);
+        guarded.removeAll(struct);
+        return guarded;
+    }
+
+    /**
+     * 结构字段来源＝F2 扫描清单（{@link ScannedClass#structFields()}）。扫不到该类时是空集：
+     * 宁可不豁免结构字段，也不按名字猜（猜错会把 {@code id} 判成"提交值与旧值不同"而误拒）。
+     */
+    private Set<String> structFields(Class<?> commandType) {
+        return scanBaseline.scanned(commandType).map(ScannedClass::structFields).orElse(Set.of());
     }
 }

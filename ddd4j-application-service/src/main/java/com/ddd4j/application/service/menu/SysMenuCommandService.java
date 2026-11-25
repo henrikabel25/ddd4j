@@ -44,7 +44,7 @@ public class SysMenuCommandService {
 
     @Transactional(rollbackFor = Exception.class)
     public Mono<Long> create(SysMenuCommand command, Long menuId, String apiPath) {
-        return columnScopeWriteGuard.stripForCreate(menuId, apiPath, command)
+        return columnScopeWriteGuard.guardCreate(SysMenuCommand.class, command)
                 .then(Mono.defer(() -> computeParentInfo(command.getParentId())
                 .flatMap(parentInfo -> {
                     Catalog catalog = new Catalog(command.getRedirect());
@@ -88,8 +88,9 @@ public class SysMenuCommandService {
 
     @Transactional(rollbackFor = Exception.class)
     public Mono<Void> update(SysMenuCommand command, Long menuId, String apiPath) {
-        return sysMenuDomainRepository.load(new MenuId(command.getId())).flatMap(domain ->
-                columnScopeWriteGuard.backfillForUpdate(menuId, apiPath, command, domain)
+        return columnScopeWriteGuard.requireUpdateKey(SysMenuCommand.class, command)
+                .then(sysMenuDomainRepository.load(new MenuId(command.getId())))
+                .flatMap(domain -> columnScopeWriteGuard.guardUpdate(SysMenuCommand.class, command, domain)
                         .then(Mono.defer(() -> {
             Long oldParentId = domain.getParentId() != null ? domain.getParentId().value() : null;
             Long newParentId = command.getParentId();

@@ -33,7 +33,7 @@ public class SysUserCommandService {
     }
 
     public Mono<Long> createUser(SysUserCommand command, Long menuId, String apiPath) {
-        return columnScopeWriteGuard.stripForCreate(menuId, apiPath, command)
+        return columnScopeWriteGuard.guardCreate(SysUserCommand.class, command)
                 .then(Mono.defer(() -> {
                     Account account = new Account();
                     account.setUsername(new Username(command.getUsername()));
@@ -58,8 +58,9 @@ public class SysUserCommandService {
     }
 
     public Mono<Void> updateUser(SysUserCommand command, Long menuId, String apiPath) {
-        return sysUserDomainRepository.load(new UserId(command.getId())).flatMap(domain ->
-                columnScopeWriteGuard.backfillForUpdate(menuId, apiPath, command, domain)
+        return columnScopeWriteGuard.requireUpdateKey(SysUserCommand.class, command)
+                .then(sysUserDomainRepository.load(new UserId(command.getId())))
+                .flatMap(domain -> columnScopeWriteGuard.guardUpdate(SysUserCommand.class, command, domain)
                         .then(Mono.defer(() -> {
                             Account account = new Account();
                             account.setUsername(new Username(command.getUsername()));

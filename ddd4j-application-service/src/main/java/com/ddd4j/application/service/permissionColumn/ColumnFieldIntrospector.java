@@ -14,15 +14,21 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 列权限写路径字段反射工具：按命令 DTO 的 java 字段名操作命令对象（字段名与读路径剔除的 key 一致）。
- * strip（create）：白名单外字段忽略提交值——对象字段置 null，<b>基本类型字段用类型零值覆盖</b>（D19）；
- * backfill（update）：白名单外字段用旧领域对象同名字段值回填——基本类型字段同样回填（D19，
- * 装不了 null 的字段绝不允许落到 java 默认值把已有数据清掉），广度优先递归下钻聚合内嵌对象，
- * 命中 record 值对象（如 Username）时自动取 value() 组件；类型不兼容或找不到同名字段时保留命令原值。
+ * 列权限写路径字段反射工具（F5 黑名单版）：按命令 DTO 的 java 字段名读写命令对象，
+ * 字段名与读侧屏蔽的 key 同源（{@code field_rules} 的键）。
+ * <ul>
+ *   <li>{@link #stripHidden}：create 忽略屏蔽字段的提交值——对象字段置 null，
+ *       <b>基本类型字段落类型零值</b>（D19）。</li>
+ *   <li>{@link #backfillOne} / {@link #oldValue}：update 的 D14′ 分支①用旧领域对象同名字段值回填，
+ *       广度优先下钻聚合内嵌对象，命中 record 值对象（如 Username）时取 {@code value()} 组件；
+ *       {@link #canonical} 用同一套规范化做分支②的"同值"比对。</li>
+ *   <li>{@link #readValue} / {@link #isUnsubmitted} / {@link #fieldType} / {@link #businessFieldNames}：
+ *       三态判定要看的"这个字段带了值没有、什么类型、命令里有哪些业务字段"。</li>
+ * </ul>
  * 审计字段（createBy 等）不在命令 DTO 内，天然不受影响。
  *
  * <h2>D19 废除的旧口径</h2>
- * 旧实现在 strip/backfill 两处对 {@code field.getType().isPrimitive()} 直接 {@code continue}
+ * 旧实现对 {@code field.getType().isPrimitive()} 直接 {@code continue}
  * ——即"基本类型字段读被剔、写不拦"（需求文档 E10 实测的语义漏洞）。现在语义统一为
  * <b>看不见就不能改、也不能带值进来</b>。
  * 注意：{@link #isSimple(Class)} 里的 {@code type.isPrimitive()} 是"要不要继续下钻对象图"的类型判定，
@@ -59,20 +65,82 @@ final class ColumnFieldIntrospector {
             Map.entry(double.class, Double.class),
             Map.entry(char.class, Character.class));
 
+    /** {@link #readValue} 的哨兵：字段在这类上根本不存在（区别于"存在但没赋值"）。 */
+    static final Object ABSENT = new Object();
+
     private ColumnFieldIntrospector() {
     }
 
-    /**
-     * create：把命令中不在 visibleFields 的字段忽略提交值（D19）。
-     * 对象字段置 null；基本类型字段无法置 null，用类型零值覆盖（0/false/0.0d/'\0'）。
-     */
-    static void strip(Object command, Set<String> visibleFields) {
+    
+    
+    
+    /** 命令 DTO 上的业务字段名（去掉 static / synthetic），保持声明顺序。 */
+    static List<String> businessFieldNames(Object command) {
         if (command == null) {
+            return List.of();
+        }
+        List<String> names = new ArrayList<>();
+        for (Field field : allFields(command.getClass())) {
+            if (isBusinessField(field) && !names.contains(field.getName())) {
+                names.add(field.getName());
+            }
+        }
+        return names;
+    }
+
+    /**
+     * 读命令对象上某个字段的提交值；字段不存在返回 {@link #ABSENT}（区别于"存在但为 null"）。
+     */
+    static Object readValue(Object command, String name) {
+        if (command == null) {
+            return ABSENT;
+        }
+        for (Field field : allFields(command.getClass())) {
+            if (!isBusinessField(field) || !field.getName().equals(name)) {
+                continue;
+            }
+            try {
+                field.setAccessible(true);
+                return field.get(command);
+            } catch (ReflectiveOperationException | SecurityException ex) {
+                log.warn("column read failed, field {}#{}: {}", command.getClass().getSimpleName(), name, ex.getMessage());
+                return ABSENT;
+            }
+        }
+        return ABSENT;
+    }
+
+    /**
+     * D14′ 第一分支的判据：<b>前端压根没带这个 key</b> 时命令里留下的是什么。
+     * 对象字段是 {@code null}；基本类型装不了 null，Jackson 不赋值就留在 java 默认值（0 / false / 0.0d / '\0'）。
+     * <p>基本类型的"没带"与"真带了零值"在绑定后无法区分，一律按<b>没带</b>处理并回填旧值：
+     * 这正是 D19 的口径（"装不了 null 的字段绝不允许落到 java 默认值把已有数据清掉"）。
+     * 残余口子只有一个——有人显式把被叉的基本类型字段提交成零值，此时值是<b>被回填</b>而不是被拒绝，
+     * 数据不会被改成攻击者指定的值，但也不会报错（已记进 05-进度，彻底关闭要绑定层记录提交键集合）。
+     */
+    static boolean isUnsubmitted(Object value, Class<?> fieldType) {
+        if (value == null) {
+            return true;
+        }
+        return fieldType.isPrimitive() && PRIMITIVE_ZERO_VALUES.get(fieldType) != null
+                && PRIMITIVE_ZERO_VALUES.get(fieldType).equals(wrapAndCompare(value));
+    }
+
+    /** 基本类型零值比对用的规范化（char 的 '\0' 与 Character 装箱同型）。 */
+    private static Object wrapAndCompare(Object value) {
+        return value instanceof Character c ? c : value;
+    }
+
+    /**
+     * create 的黑名单版忽略提交值：屏蔽集内的字段对象置 null、基本类型落类型零值（D19），
+     * 屏蔽集外的字段一律不动 —— 黑名单语义下"没叉到的字段"就是正常可写字段。
+     */
+    static void stripHidden(Object command, Set<String> hiddenFields) {
+        if (command == null || hiddenFields == null || hiddenFields.isEmpty()) {
             return;
         }
-        Set<String> visible = visibleFields == null ? Set.of() : visibleFields;
         for (Field field : allFields(command.getClass())) {
-            if (!isBusinessField(field) || visible.contains(field.getName())) {
+            if (!isBusinessField(field) || !hiddenFields.contains(field.getName())) {
                 continue;
             }
             boolean primitive = field.getType().isPrimitive();
@@ -80,63 +148,87 @@ final class ColumnFieldIntrospector {
                 field.setAccessible(true);
                 field.set(command, primitive ? PRIMITIVE_ZERO_VALUES.get(field.getType()) : null);
             } catch (ReflectiveOperationException | SecurityException | IllegalArgumentException ex) {
-                log.warn("column strip failed, field {}#{}: {}", command.getClass().getSimpleName(), field.getName(), ex.getMessage());
+                log.warn("column strip(hidden) failed, field {}#{}: {}", command.getClass().getSimpleName(), field.getName(), ex.getMessage());
             }
         }
     }
 
     /**
-     * update：把命令中不在 visibleFields 的字段用 oldSource（旧领域对象）的同名字段值回填；
-     * 基本类型字段同样回填（D19），旧值缺失/null 时按类型零值兜底并告警——
-     * 绝不允许把看不见字段的<b>提交值</b>写进去，也不允许静默把已有数据清成 java 默认值。
-     * 找不到同名字段或类型不兼容时保留命令原值（fail-open，与原口径一致）。
+     * 取旧对象图上该字段的值（已按命令字段类型适配）；找不到返回 {@link #ABSENT}，
+     * 与"旧值本身就是 null"区分开——三态判定的第二分支要用这个差别。
      */
-    static void backfill(Object command, Object oldSource, Set<String> visibleFields) {
+    static Object oldValue(Object source, String name, Class<?> targetType) {
+        if (source == null) {
+            return ABSENT;
+        }
+        Lookup lookup = findValue(source, name, targetType);
+        return lookup.found() ? lookup.value() : ABSENT;
+    }
+
+    /** 比对用的规范化：record 值对象（如 Username/Phone）取 value() 组件，其余原样。 */
+    static Object canonical(Object value) {
+        if (value == null || value == ABSENT || isSimple(value.getClass())) {
+            return value;
+        }
+        try {
+            Method accessor = value.getClass().getMethod("value");
+            return accessor.invoke(value);
+        } catch (ReflectiveOperationException | SecurityException ignored) {
+            return value;
+        }
+    }
+
+    /** 命令字段的 java 类型；字段不存在返回 {@code null}。 */
+    static Class<?> fieldType(Object command, String name) {
+        if (command == null) {
+            return null;
+        }
+        for (Field field : allFields(command.getClass())) {
+            if (isBusinessField(field) && field.getName().equals(name)) {
+                return field.getType();
+            }
+        }
+        return null;
+    }
+
+    /** 把旧值回填到命令的单个字段（D14′ 第一分支用）；找不到旧值或类型不兼容则保持原值。 */
+    static void backfillOne(Object command, Object oldSource, String name) {
         if (command == null || oldSource == null) {
             return;
         }
-        Set<String> visible = visibleFields == null ? Set.of() : visibleFields;
-        for (Field field : allFields(command.getClass())) {
-            if (!isBusinessField(field) || visible.contains(field.getName())) {
-                continue;
-            }
-            Lookup lookup = findValue(oldSource, field.getName(), field.getType());
-            if (lookup.found() && lookup.value() == null && field.getType().isPrimitive()) {
-                // 旧值是 null 而命令字段装不了 null：与 create 同口径落类型零值，并显式告警（不静默）
-                log.warn("column backfill got null old value for primitive field {}#{}, use zero value (D19)",
-                        command.getClass().getSimpleName(), field.getName());
-                lookup = Lookup.found(PRIMITIVE_ZERO_VALUES.get(field.getType()));
-            }
-            if (!lookup.found()) {
-                continue;
-            }
+        Class<?> type = fieldType(command, name);
+        if (type == null) {
+            return;
+        }
+        Lookup lookup = findValue(oldSource, name, type);
+        if (!lookup.found()) {
+            return;
+        }
+        Object value = lookup.value();
+        if (value == null && type.isPrimitive()) {
+            value = PRIMITIVE_ZERO_VALUES.get(type);
+        }
+        try {
+            Field target = declaredField(command.getClass(), name);
+            target.setAccessible(true);
+            target.set(command, value);
+        } catch (ReflectiveOperationException | SecurityException | IllegalArgumentException ex) {
+            log.warn("column backfillOne failed, field {}#{}: {}", command.getClass().getSimpleName(), name, ex.getMessage());
+        }
+    }
+
+    private static Field declaredField(Class<?> type, String name) {
+        for (Class<?> current = type; current != null && current != Object.class; current = current.getSuperclass()) {
             try {
-                field.setAccessible(true);
-                field.set(command, lookup.value());
-            } catch (ReflectiveOperationException | SecurityException | IllegalArgumentException ex) {
-                log.warn("column backfill failed, field {}#{}: {}", command.getClass().getSimpleName(), field.getName(), ex.getMessage());
+                return current.getDeclaredField(name);
+            } catch (NoSuchFieldException ignored) {
+                // 继续往父类找
             }
         }
+        throw new IllegalArgumentException("no such field: " + name);
     }
 
-    /**
-     * V9 写侧判定：命令里是否存在<b>至少一个</b>名字落在给定白名单内的业务字段（即"这条命令还有可改的字段"）。
-     * 调用方须传入<b>已剔除结构字段</b>的白名单（{@code ColumnScopeWriteGuard} 负责剔除）：
-     * 白名单为空、只剩结构字段、或剩下的键在本命令 DTO 里根本没有同名字段（如只勾了审计列），
-     * 本方法都返回 false —— 调用方据此拒绝整条命令，而不是"全部回填旧值后保存成功"那种静默放过。
-     */
-    static boolean hasWritableField(Object command, Set<String> writableFields) {
-        if (command == null || writableFields == null || writableFields.isEmpty()) {
-            return false;
-        }
-        for (Field field : allFields(command.getClass())) {
-            if (isBusinessField(field) && writableFields.contains(field.getName())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
+    
     /**
      * 在 source 对象图中按字段名查找旧值：逐层匹配字段名，未命中则下钻复杂字段（BFS，浅层优先）；
      * 命中值为 record 值对象时取 value() 组件并校验与目标类型兼容。
