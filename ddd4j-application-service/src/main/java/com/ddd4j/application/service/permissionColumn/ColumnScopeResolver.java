@@ -84,7 +84,7 @@ import java.util.stream.Collectors;
  * 旧形态值安全丢弃：形态检查不通过就当未命中，回源重算并覆盖该键，不抛异常（详见 {@link ColumnScopePageCache}）。
  *
  * <h2>公开签名（批 4 消费方依赖，勿改）</h2>
- * {@link #resolve(Long, String)}（{@code ColumnResponseFilter}、{@code ColumnScopeWriteGuard}）、
+ * {@link #resolve(Long, String)}（{@code ColumnScopeWriteGuard}，读侧入口见 {@link ColumnScopeRequestFilter}）、
  * {@link #resolve(UserSubjects, Long, String)}（{@code PermissionColumnPreviewService}）、
  * {@link #loadSubjects(Long)}、{@link #matches(ParsedRule, UserSubjects)}、{@link #merge(List)}、
  * {@link #parseRule(PermissionColumnRuleEntity)}、{@link #loadRulesByMenuIds(List)}、
@@ -281,8 +281,8 @@ public class ColumnScopeResolver {
 
     /**
      * api 路径规范化：单一实现已收敛到 {@link EntityGroupResolver#normalizeApi(String)}（批 3 收敛项），
-     * 本方法仅保留为批 4 消费方（{@code ColumnResponseFilter}/{@code ColumnScopeWriteGuard}/
-     * {@code PermissionColumnPreviewService}）的兼容入口。
+     * 本方法仅保留为既有消费方（{@code ColumnScopeWriteGuard}/{@code PermissionColumnPreviewService}）
+     * 的兼容入口。
      */
     public String normalizeApi(String apiPath) {
         return EntityGroupResolver.normalizeApi(apiPath);

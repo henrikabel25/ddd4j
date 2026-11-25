@@ -35,10 +35,10 @@ import java.util.Set;
  * create 不拒绝：V9 原文要的就是"提交值被忽略、DB 为默认/null"，
  * 必填字段被清零/置 null 后由领域校验给出自然失败（D19）。
  * 另：{@code all=false} 而 {@code visibleFields==null} 属畸形解析值（缓存旧形态/脏数据），
- * 与读侧 {@code ColumnResponseFilter} 同口径 warn + fail-open 不动命令，不当空并集去拒绝。
+ * 与读侧 {@link ColumnScopeJacksonSupport} 同口径 warn + fail-open 不动命令，不当空并集去拒绝。
  *
  * <h2>D6 结构字段</h2>
- * 解析阶段 {@code byGroup} 存的是<b>纯白名单</b>（结构字段并未并入，见 {@code ColumnResponseFilter} 只在读侧过滤时并入），
+ * 解析阶段 {@code byGroup} 存的是<b>纯白名单</b>（结构字段并未并入，见 {@link ColumnScopeJacksonSupport} 只在读侧序列化时并入），
  * 所以写侧自己取 {@link FieldLockMetadata#STRUCT_FIELDS} 并入 update 的可见集：
  * update 时 {@code id}/{@code version}/{@code deleteStatus} 等被回填或剥掉，领域对象就组装不出来、乐观锁也会失配，
  * 故结构字段在 update 路径<b>始终可写</b>。create 路径<b>不</b>豁免：新建行不需要 id/version（由领域与数据库生成），
@@ -119,14 +119,14 @@ public class ColumnScopeWriteGuard {
     /**
      * 解析结果里的<b>纯白名单</b>（{@code all=false} 时 visibleFields 即命中规则 field_rules 的 key 并集，可能为空）。
      * 原样返回，可能为 {@code null} —— 那是畸形值（{@code all=false} 却没有字段集合），
-     * 由调用方按"与读侧 {@code ColumnResponseFilter} 同口径 fail-open"处理，绝不当成空并集去拒绝整条命令。
+     * 由调用方按"与读侧 {@link ColumnScopeJacksonSupport} 同口径 fail-open"处理，绝不当成空并集去拒绝整条命令。
      */
     private static Set<String> whitelist(ColumnScopeResult result) {
         return result.getVisibleFields();
     }
 
     /**
-     * update 的可见集 = 白名单 ∪ {@link FieldLockMetadata#STRUCT_FIELDS}（D6 写侧并入，读侧由 {@code ColumnResponseFilter} 各自负责）。
+     * update 的可见集 = 白名单 ∪ {@link FieldLockMetadata#STRUCT_FIELDS}（D6 写侧并入，读侧由 {@link ColumnScopeJacksonSupport} 出口统一负责）。
      */
     private static Set<String> withStructFields(Set<String> whitelist) {
         Set<String> writable = new LinkedHashSet<>(whitelist);

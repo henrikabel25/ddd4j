@@ -33,6 +33,19 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class ColumnScopeRequestFilter implements WebFilter {
 
+    /**
+     * D17 登录链路豁免：这几条接口是前端<b>建路由 / 配置台自举</b>的数据源，不是业务列表——
+     * {@code api/core/menu.ts} 的 {@code getAllMenusApi} 打的是 {@code /sys/menu/all}，
+     * 序号 6 真浏览器实测：它的 {@code path} 一旦被叉，vben 建不出路由，受限账号登录后永久停在登录页
+     * （控制台报 {@code Cannot read properties of undefined (reading '0')}）；
+     * {@code getMenuTreeWithPermission} 是列权限配置台选菜单用的树（V12/V13 控制台自举安全）。
+     * <p>必须<b>精确路径</b>匹配：按 {@code /sys/menu} 前缀豁免会顺手放过 {@code /sys/menu/index}
+     * 与 {@code getMenuTreeWithoutPermission}，任务表 6 的 A5（树形逐层剔字段）就变成空断言。
+     */
+    private static final Set<String> AUTH_CHAIN_EXEMPT_PATHS = Set.of(
+            "/sys/menu/all",
+            "/sys/menu/getMenuTreeWithPermission");
+
     private final ScanBaseline scanBaseline;
 
     private final ColumnScopeResolver columnScopeResolver;
@@ -40,6 +53,9 @@ public class ColumnScopeRequestFilter implements WebFilter {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         String path = exchange.getRequest().getURI().getPath();
+        if (AUTH_CHAIN_EXEMPT_PATHS.contains(path)) {
+            return chain.filter(exchange);
+        }
         Set<String> classNames = scanBaseline.viewClassNamesForPath(path);
         if (classNames.isEmpty()) {
             // 静态资源、/auth/login、actuator、以及本轮清单没覆盖到的接口：一个字节都不动（C-3 fail-open）
