@@ -2,7 +2,6 @@ package com.ddd4j.spikes.columnscope;
 
 import java.util.List;
 
-/** 打样用的返回结构：外层是 ApiResponse（data 是 Object），里面再套分页与嵌套对象、集合。 */
 public final class ColumnScopeSpikeFixtures {
 
     private ColumnScopeSpikeFixtures() {

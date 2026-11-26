@@ -15,23 +15,6 @@ import reactor.core.scheduler.Schedulers;
 
 import java.util.List;
 
-/**
- * 启动时自检：检测孤立 owner 角色（owner 角色下没有任何启用用户）并记录 ERROR。
- *
- * <p>检查逻辑：
- * <ol>
- *   <li>查找所有活跃的 owner 角色（ownerStatus=true, deleteStatus=false）</li>
- *   <li>对每个 owner 角色：
- *     <ul>
- *       <li>查找该角色的所有活跃用户关联</li>
- *       <li>提取用户 ID</li>
- *       <li>统计这些用户中启用的数量（lockStatus=false, deleteStatus=false）</li>
- *       <li>如果 == 0 → 记录 ERROR</li>
- *     </ul>
- *   </li>
- *   <li>不抛异常，不阻止启动（fail-open）</li>
- * </ol>
- */
 @Slf4j
 @Component
 @RequiredArgsConstructor

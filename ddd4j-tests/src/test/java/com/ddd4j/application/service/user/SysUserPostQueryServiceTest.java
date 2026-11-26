@@ -37,7 +37,6 @@ class SysUserPostQueryServiceTest {
         sysUserPostViewMapStruct = Mockito.mock(SysUserPostViewMapStruct.class);
         r2dbcEntityTemplate = Mockito.mock(R2dbcEntityTemplate.class, Mockito.RETURNS_DEEP_STUBS);
         rowScopeResolver = Mockito.mock(RowScopeResolver.class);
-        // 这批用例测的是拼条件与分页本身，列权限条件侧一律桩成放行（拦住与拦住什么由 ColumnCriteriaGuardTest 测）。
         columnCriteriaGuard = Mockito.mock(ColumnCriteriaGuard.class);
         Mockito.when(columnCriteriaGuard.rejectIfHidden(any(), any())).thenReturn(Mono.empty());
         service = new SysUserPostQueryService(sysUserPostRepository, sysUserPostViewMapStruct, r2dbcEntityTemplate,

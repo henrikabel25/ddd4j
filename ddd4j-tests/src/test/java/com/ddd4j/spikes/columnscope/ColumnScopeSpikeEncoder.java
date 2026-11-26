@@ -13,11 +13,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/**
- * 打样定稿的落地点：把"本请求的列权限作用域"交给 Jackson。
- * 官方编码器留了两个口子，实测都通：getEncodeHints 能拿到当前请求（含 exchange 属性），
- * customizeWriter 能把 hints 里的东西变成 ObjectWriter 属性，后者在序列化时可读。
- */
 class ColumnScopeSpikeEncoder extends Jackson2JsonEncoder {
 
     static final AtomicBoolean SCOPE_FOUND_IN_REQUEST_ATTRIBUTES = new AtomicBoolean();

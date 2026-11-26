@@ -14,10 +14,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * 序号 5 的新坐标值对象用例：坐标三段（数据类 / 动作 / 主体组指纹）+ 黑名单语义 + 五类主体。
- * 全部不需要数据库与扫描清单配合就能拒绝脏数据（F1 验收 4 的口径）。
- */
 class PermissionColumnRuleBasicInfoTest {
 
     private static final String VIEW = "com.ddd4j.application.service.user.dto.SysUserView";
@@ -44,7 +40,6 @@ class PermissionColumnRuleBasicInfoTest {
         String descending = subjectKey(List.of(2L, 1L), List.of(), List.of(), List.of(), List.of(9L));
         assertEquals(ascending, descending);
 
-        // 角色 9 / 部门 9 / 部门树 9 是三个不同的主体组：数字相同不等于主体相同
         String role1Dept9 = subjectKey(List.of(1L), List.of(9L), List.of(), List.of(), List.of());
         String role1DeptTree9 = subjectKey(List.of(1L), List.of(), List.of(9L), List.of(), List.of());
         assertFalse(ascending.equals(role1Dept9));
@@ -56,7 +51,6 @@ class PermissionColumnRuleBasicInfoTest {
         PermissionColumnRuleBasicInfo info = PermissionColumnRuleBasicInfo.of(VIEW, "UPDATE",
                 List.of(1L), List.of(), List.of(), List.of(), List.of(), List.of());
 
-        // 黑名单语义（D2/D20）：空清单 = 一个都不叉 = 该动作下全部字段可见，不是老白名单的"全部禁止"
         assertTrue(info.excludedFields().hidesNothing());
         assertTrue(info.excludedFieldNames().isEmpty());
     }
@@ -104,7 +98,6 @@ class PermissionColumnRuleBasicInfoTest {
                 () -> new PermissionColumnRuleBasicInfo(new ColumnRuleCoordinate(VIEW, ColumnRuleAction.READ),
                         List.of(1L), List.of(), List.of(), List.of(), List.of(),
                         new ExcludedColumnFields(OTHER_VIEW, List.of("phone"))));
-        // 屏蔽清单挂的类必须就是坐标那个类，否则"屏蔽了谁的 phone"无法解释
         assertEquals(1972, thrown.getCode());
     }
 

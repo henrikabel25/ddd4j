@@ -32,10 +32,6 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/**
- * 授权控制台读模型（序号 14 / F6 写侧的配套读路径）：数据范围区要能自己列出可选数据类、
- * 按数据类回显已存范围，并且把"类已失效"这种情况显示出来而不是藏掉。
- */
 class PermissionRowGrantConsoleTest {
 
     private static final String VIEW = "com.ddd4j.application.service.user.dto.SysUserView";

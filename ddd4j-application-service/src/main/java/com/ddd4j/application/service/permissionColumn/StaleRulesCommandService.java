@@ -17,11 +17,7 @@ public class StaleRulesCommandService {
     private final PermissionColumnRuleRepository repository;
     private final ScanBaseline scanBaseline;
 
-    /**
-     * 删除指定失效数据类的所有规则（物理删除）。
-     */
     public Mono<Void> deleteStaleRules(String targetClass) {
-        // 校验：targetClass 必须是失效的
         if (scanBaseline.knownClassNames().contains(targetClass)) {
             return Mono.error(new PermissionColumnTargetClassInvalidException(targetClass));
         }
@@ -35,16 +31,11 @@ public class StaleRulesCommandService {
                 });
     }
 
-    /**
-     * 迁移失效规则到新的数据类（批量更新 target_class）。
-     */
     public Mono<Void> migrateStaleRules(String oldTargetClass, String newTargetClass) {
-        // 校验：oldTargetClass 必须是失效的
         if (scanBaseline.knownClassNames().contains(oldTargetClass)) {
             return Mono.error(new PermissionColumnTargetClassInvalidException(oldTargetClass));
         }
 
-        // 校验：newTargetClass 必须是有效的
         if (!scanBaseline.knownClassNames().contains(newTargetClass)) {
             return Mono.error(new PermissionColumnTargetClassInvalidException(newTargetClass));
         }

@@ -18,12 +18,6 @@ import reactor.test.StepVerifier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/**
- * 钉住 F5 的一条真机踩过的顺序：<b>1978 必须赶在 {@code repository.load(new UserId(id))} 之前判</b>。
- * <p>id 值对象自己会拒 null（"Id must not be null" → 走成 500 黑话），而 {@code load(...)} 是普通方法调用、
- * 在装配阶段就会执行——不套 {@code Mono.defer} 的话业务链拿到的是 500 而不是 1978
- * （命令行验收 {@code evidence/f5-accept.py} 第 4 组当场红过一次）。
- */
 class SysUserCommandServiceKeyMissingTest {
 
     @Test

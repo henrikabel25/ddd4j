@@ -20,14 +20,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * 列权限生效点①（读侧序列化层）的形态验收：<b>一次注册、全局生效</b>，
- * 分页 items / 旁路裸 List / 嵌套树子节点 / 非信封返回体走同一份判定。
- * <p>这里用的是真 {@link ObjectMapper}（由真 customizer 装配）+ 真 {@link SysMenuView}
- * ——它同时带 {@code children: List<SysMenuView>} 与 {@code meta: Meta} 两种嵌套，
- * 能一并证到"递归层同样剔字段"，这是旧 {@code ColumnResponseFilter} 逐调用点做法覆盖不到的形状。
- * <p>只桩 {@link ScanBaseline}（{@code visibleFields} 的字段全集来源），不连库、不起应用。
- */
 @DisplayName("F3 序列化层：属性缺失原样、信封现算、嵌套递归同样生效")
 class ColumnScopeJacksonSerializeTest {
 
@@ -85,7 +77,6 @@ class ColumnScopeJacksonSerializeTest {
         return view;
     }
 
-    /** 父→两层子，且子还有子：任何一层漏判都会在 JSON 里留下 path。 */
     private SysMenuView tree() {
         SysMenuView root = menu(1L, null, "系统管理", "/sys", "LAYOUT");
         SysMenuView child = menu(2L, 1L, "用户管理", "/sys/user", "user/index");

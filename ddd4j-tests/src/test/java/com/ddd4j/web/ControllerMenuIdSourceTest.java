@@ -28,14 +28,6 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/**
- * 任务表序号 4（F9 验收）：控制器侧坐标只认请求属性，`X-Menu-Id` 请求头不再被读取。
- * <p>这一条必须在真控制器 + 真过滤器 + 真参数解析上跑（打样 §3.7 的教训：`@WebFluxTest` 的
- * controllers 别名不映射，得再 {@code @Import} 控制器本体），因为它证的正是
- * {@code @RequestAttribute(required = false)} 与 WebFlux 默认参数解析的优先级 ——
- * 光看代码看不出来，跑不通报错形式也难查。
- * <p>反查器与两个服务都是桩：不连库、不起完整应用。
- */
 @WebFluxTest(SysUserController.class)
 @Import({SysUserController.class, ControllerMenuIdSourceTest.TestHttpConfiguration.class})
 @DisplayName("F9 控制器取坐标：属性来源、伪造请求头无效、反查不到为 null")

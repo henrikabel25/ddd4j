@@ -13,24 +13,6 @@ import reactor.core.publisher.Mono;
 
 import java.util.List;
 
-/**
- * 最后 owner 保护守卫：防止删除最后一个 owner 角色，或移除所有 owner 角色下的启用用户。
- *
- * <p>检查逻辑：
- * <ol>
- *   <li>加载被删除的角色，过滤出 owner 角色</li>
- *   <li>如果没有 owner 角色被删除 → 安全，返回 empty</li>
- *   <li>统计当前活跃的 owner 角色总数</li>
- *   <li>统计被删除的 owner 角色数</li>
- *   <li>如果剩余 == 0 → 抛 {@link LastOwnerProtectionException}</li>
- *   <li>如果剩余 > 0，获取它们的 ID</li>
- *   <li>查找这些 owner 角色的所有用户关联</li>
- *   <li>提取不同的用户 ID</li>
- *   <li>统计这些用户中启用的数量</li>
- *   <li>如果 == 0 → 抛 {@link LastOwnerProtectionException}</li>
- *   <li>否则 → 安全</li>
- * </ol>
- */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -40,12 +22,6 @@ public class OwnerRoleGuard {
     private final SysUserRoleRepository sysUserRoleRepository;
     private final SysUserRepository sysUserRepository;
 
-    /**
-     * 检查删除指定角色 id 列表是否会违反最后 owner 保护。
-     *
-     * @param roleIdsBeingRemoved 被删除的角色 id 列表
-     * @return Mono.empty() 如果操作安全，或 Mono.error(LastOwnerProtectionException) 如果会移除最后 owner 保护
-     */
     public Mono<Void> guard(List<Long> roleIdsBeingRemoved) {
         if (roleIdsBeingRemoved == null || roleIdsBeingRemoved.isEmpty()) {
             return Mono.empty();

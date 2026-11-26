@@ -21,13 +21,6 @@ import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * 任务表序号 13 / D24：「刷新数据清单」单例加锁。
- * <p>验证 {@link ColumnInventoryScanner#refreshExclusive()} 的单飞行为：
- * 一轮扫描正在执行时，后来的调用直接返回手上那份基线，不启动第二轮扫描。
- * <p>「进行中」是用 mock 卡住扫描的收尾动作造出来的：{@code pushToCache} 在扫描线程里同步调用
- * {@code setCache}，那里等闩，于是 {@code refreshing} 标志一直没让出来——比线程 sleep 碰运气可靠。
- */
 class ColumnInventoryScannerSingleFlightTest {
 
     private ScanBaseline baseline;
@@ -72,17 +65,12 @@ class ColumnInventoryScannerSingleFlightTest {
 
     @Test
     void sequentialCallsShouldUpdateBaseline() {
-        // 第一次扫描
         ScanBaseline.ScanResult first = scanner.refreshExclusive().block();
         assertTrue(first != null && !first.isEmpty());
 
-        // 等待第一次完成（Mono.block 已保证）
-
-        // 第二次扫描：应启动新一轮，更新基线
         ScanBaseline.ScanResult second = scanner.refreshExclusive().block();
         assertTrue(second != null && !second.isEmpty());
 
-        // 两次扫描都触发 Redis 写入
         verify(redisHelper, atLeast(2)).setCache(anyString(), any(), any());
     }
 }

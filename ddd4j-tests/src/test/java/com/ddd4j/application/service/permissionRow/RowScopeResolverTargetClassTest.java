@@ -106,10 +106,6 @@ class RowScopeResolverTargetClassTest {
                 .verifyComplete();
     }
 
-    /**
-     * N28：本数据类没配过范围行 = 不限制。坐标合法却没行，是"没人配过"，
-     * 判成空结果会让只带菜单授权的角色在上线当天列表全空。
-     */
     @Test
     void mergeScopesWithoutRowsShouldReturnAll() {
         StepVerifier.create(resolver.mergeScopes(List.of()))
@@ -132,7 +128,6 @@ class RowScopeResolverTargetClassTest {
                 .verifyComplete();
     }
 
-    /** 零行与"存在一行但四维全空"必须同为 ALL（建表注释同一条口径）。 */
     @Test
     void resolveWithAllEmptyColumnScopeRowShouldReturnAll() {
         stubEditorRole();
@@ -148,7 +143,6 @@ class RowScopeResolverTargetClassTest {
                 .verifyComplete();
     }
 
-    /** 与 N28 相反的一边：坐标缺失（targetClass 为空）仍是空结果，两种"空"不能混成一个。 */
     @Test
     void resolveWithoutTargetClassShouldStayFailClosed() {
         stubEditorRole();

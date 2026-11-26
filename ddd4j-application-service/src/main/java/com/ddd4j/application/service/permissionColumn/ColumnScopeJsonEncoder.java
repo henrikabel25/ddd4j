@@ -12,11 +12,6 @@ import org.springframework.util.MimeType;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * 把"本次请求的列权限作用域"折进 Jackson 的 {@link ObjectWriter} 属性（F3 / 序号 6，打样 §3.7 定稿路线）。
- * <p>{@link ColumnScopeRequestFilter} 把作用域写进 exchange 属性，这里取出来交给序列化层；
- * 取不到（未登录、无页面坐标、内部 {@code convertValue} 复用同一个 mapper）就是不屏蔽，与 fail-open 一致。
- */
 public class ColumnScopeJsonEncoder extends Jackson2JsonEncoder {
 
     public ColumnScopeJsonEncoder(ObjectMapper objectMapper) {

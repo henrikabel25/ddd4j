@@ -10,10 +10,6 @@ import com.fasterxml.jackson.databind.ser.BeanSerializerModifier;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 打样第①问：能否在序列化层按"当前请求的作用域 + 值的运行时类"丢掉字段。
- * 每个属性都包一层，写之前查一次作用域；查不到作用域就当没配过，原样输出。
- */
 class ColumnScopeSpikeModifier extends BeanSerializerModifier {
 
     @Override

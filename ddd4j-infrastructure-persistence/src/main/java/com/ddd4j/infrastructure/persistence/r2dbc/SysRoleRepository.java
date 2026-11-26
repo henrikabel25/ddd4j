@@ -14,24 +14,15 @@ public interface SysRoleRepository extends ReactiveCrudRepository<SysRoleEntity,
     Mono<SysRoleEntity> findByRoleCodeAndDeleteStatusFalse(String roleCode);
 
     /**
-     * 行锁读取角色行（SELECT ... FOR UPDATE）：saveByRole 乐观锁的互斥段入口，
-     * 同事务内首个语句执行，串行化同一角色的并发全量保存。
+     * SELECT … FOR UPDATE on the role row: the saveByRole critical section, issued as the
+     * first statement, so concurrent full saves of one role serialise.
      */
     @Query("SELECT id FROM sys_role WHERE id = :roleId FOR UPDATE")
     Mono<Long> lockByIdForUpdate(Long roleId);
 
-    /**
-     * 统计活跃的 owner 角色数量（owner_status=true 且 delete_status=false）。
-     */
     Mono<Long> countByOwnerStatusTrueAndDeleteStatusFalse();
 
-    /**
-     * 查找所有活跃的 owner 角色。
-     */
     Flux<SysRoleEntity> findByOwnerStatusTrueAndDeleteStatusFalse();
 
-    /**
-     * 统计指定 id 列表中活跃的 owner 角色数量。
-     */
     Mono<Long> countByIdInAndOwnerStatusTrueAndDeleteStatusFalse(List<Long> ids);
 }

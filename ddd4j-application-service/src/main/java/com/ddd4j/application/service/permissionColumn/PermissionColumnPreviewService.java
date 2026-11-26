@@ -27,34 +27,6 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 
-/**
- * 列权限生效预览（Permission 上下文 OHS，子域 11，<b>序号 13 起坐标 = (数据类, 动作)</b>）。
- *
- * <h2>一张卡 = 一个 (targetClass, action)</h2>
- * 卡全集 = 规则行里出现过的 (数据类, 动作) 组合（{@code READ / CREATE / UPDATE} 三值之外的历史 action 值不出卡），
- * 传 {@code targetClass} 只看该类。每张卡给：命中该用户的规则明细（主体 id 已翻译成名称）+ 这些规则
- * {@code excluded_fields} 的并集 = 该用户在这个动作上真正看不到的列。
- *
- * <h2>与运行期同一套判定（本类存在的意义）</h2>
- * 判定 primitives 一律取 {@link ColumnScopeResolver}，不在本类重写：
- * 「这条规则命不命中该用户」用 {@link ColumnScopeResolver#matches}（与运行期 {@code matchesSubjects} 同一个方法），
- * 「规则屏蔽了哪些列」用 {@link ColumnScopeResolver#excludedFieldNames}（与运行期 {@code loadExclusions}
- * 同一个 JSON 解析函数）。本类只做<b>并集</b>这一步（{@code LinkedHashSet} 收口 + 排序），
- * 而并集本身就是运行期 {@code loadExclusions} 的收口动作，两侧不会分叉出第二种结果。
- *
- * <h2>ADMIN 豁免</h2>
- * {@code admin=true} 的用户运行期不剔列（D9 短路），故卡片 {@code exempt=true} 且 {@code mergedExcluded} 为空数组
- * —— 预览因此不会显示"管理员看不到某列"这种运行期不存在的结论。
- *
- * <h2>黑名单语义下没有 mergedAll 概念</h2>
- * 旧白名单坐标里"该组没配规则 = 全可见"要靠 {@code mergedAll=true} 表达；黑名单下"没命中"与"命中但一个叉都没打"
- * 都是"不屏蔽任何列"，因此 {@code mergedExcluded} 空数组就足矣（D20）。
- *
- * <h2>第五主体「部门以及以下」按祖先链命中（D25）</h2>
- * {@code dept_tree_ids} 存的是<b>父部门</b>：判定同样走 {@link ColumnScopeResolver#matches}，命中条件是
- * "该父部门出现在用户直属部门的祖先链里"。所以配父部门、子部门的人也被屏蔽，预览与运行期同时成立；
- * 命中原因里会写明是靠哪个父部门管到的（前缀「部门以及以下:」，与「部门:」精确相等那条分开）。
- */
 @Service
 @RequiredArgsConstructor
 public class PermissionColumnPreviewService {
@@ -75,12 +47,6 @@ public class PermissionColumnPreviewService {
                                 .map(tuple -> build(subjects, tuple.getT1(), tuple.getT2(), entities))));
     }
 
-    /**
-     * 参与预览的规则行：坐标收敛后规则行按 {@code target_class} 取；传了就只看该类。
-     * <p>{@code menu_id} 那套老坐标行（{@code target_class} 为空的历史白名单行）不进预览：
-     * 它们已经不在运行期读/写路径上（{@code ColumnScopeResolver} 只按 targetClass 取规则），
-     * 列进预览会变成"预览说有、运行期不管"的假线索。老行由「失效规则」面板另行提示迁移。
-     */
     private Flux<PermissionColumnRuleEntity> loadRuleRows(String classFilter) {
         Criteria criteria = Criteria.where("delete_status").is(false);
         if (classFilter != null) {
@@ -104,9 +70,6 @@ public class PermissionColumnPreviewService {
         return view;
     }
 
-    /**
-     * 按 (数据类, 动作) 出卡：类名升序 → 动作按 读 / 新建 / 更新 固定序（与配置台三张卡同序，方便对照）。
-     */
     private List<PermissionColumnPreviewView.Item> items(ColumnScopeResolver.UserSubjects subjects,
                                                          SubjectNames names,
                                                          List<PermissionColumnRuleEntity> entities) {
@@ -186,10 +149,6 @@ public class PermissionColumnPreviewService {
         return hit;
     }
 
-    /**
-     * 动作解析：空白或不在三值内（历史白名单行的遗留 action 写法）→ {@code null}，该行不出卡。
-     * 这里不吃异常，预览不能因为一行脏数据整页 500。
-     */
     private static ColumnRuleAction actionOrNull(String raw) {
         try {
             return ColumnRuleAction.from(raw);
@@ -199,8 +158,8 @@ public class PermissionColumnPreviewService {
     }
 
     /**
-     * 被预览用户的主体画像：全部角色名（sys_user_role → sys_role）+ 直属部门名（sys_dept）
-     * + 全部任职岗位名（sys_user_post → sys_post），按主体快照中的 id 顺序输出。
+     * Portrait of the previewed user: role names, direct department, post names,
+     * in the order the subject snapshot lists their ids.
      */
     private Mono<PermissionColumnPreviewView.Subjects> loadSubjectProfile(ColumnScopeResolver.UserSubjects subjects) {
         Mono<Map<Long, String>> roleNamesById = Flux.fromIterable(subjects.roleIds())
@@ -234,9 +193,6 @@ public class PermissionColumnPreviewService {
                 });
     }
 
-    /**
-     * 规则行里出现的主体 id → 名称，用来把命中原因翻译成人能读的话（角色名 / 部门名 / 岗位名 / 用户名）。
-     */
     private Mono<SubjectNames> loadSubjectNames(ColumnScopeResolver.UserSubjects subjects,
                                                 List<PermissionColumnRuleEntity> entities) {
         Set<Long> roleIds = new TreeSet<>();

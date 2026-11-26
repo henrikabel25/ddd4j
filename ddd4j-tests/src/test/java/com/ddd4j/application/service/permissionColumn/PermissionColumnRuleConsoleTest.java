@@ -23,12 +23,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/**
- * 配置台读模型用例（序号 5 / C-5）：一次取数返回<b>该数据类</b>的字段面 + 三个动作各一份卡片，
- * 每张卡片按主体组分列、逐组带自己的版本戳（D15 的粒度）。
- * <p>两条不能退让的口径：类不在扫描清单里<b>不报错</b>（否则改名后的历史规则既看不见也删不掉）、
- * 规则里屏蔽了但已扫不到的字段<b>必须出现在候选里</b>（否则那把叉永远去不掉）。
- */
 class PermissionColumnRuleConsoleTest {
 
     private static final String VIEW = "com.ddd4j.application.service.user.dto.SysUserView";
@@ -66,7 +60,6 @@ class PermissionColumnRuleConsoleTest {
 
     @Test
     void eachSubjectGroupShouldCarryItsOwnVersionStamp() {
-        // 同一主体组两行（version 3+2）→ 同戳 2:5:0；另一主体组一行 → 各算各的
         givenRows(row(1L, "READ", "[1]", null, "[\"phone\"]", 3L),
                 row(2L, "READ", "[1]", null, "[\"nickname\"]", 2L),
                 row(3L, "READ", null, "[7]", "[]", 5L));
@@ -81,7 +74,6 @@ class PermissionColumnRuleConsoleTest {
         String groupB = keys.get(1);
         List<String> versionA = versions(readRules, groupA);
         List<String> versionB = versions(readRules, groupB);
-        // 组 A 两行（version 3+2、id 1+2）→ 2:5:3:0；组 B 一行（version 5、id 3）→ 1:5:3:0
         assertEquals(List.of("2:5:3:0"), versionA.stream().distinct().toList());
         assertEquals(List.of("1:5:3:0"), versionB.stream().distinct().toList());
     }
@@ -94,12 +86,10 @@ class PermissionColumnRuleConsoleTest {
         RuleConsoleView view = queryService.ruleConsole(VIEW).block();
 
         assertFalse(view.isKnown());
-        // 字段面空：类已扫不到，清单/置灰都无从谈起
         assertTrue(view.getStructFields().isEmpty());
         assertTrue(view.getRequiredFields().isEmpty());
         assertTrue(view.getLockedFields().isEmpty());
         assertTrue(view.getPagePaths().isEmpty());
-        // 但规则里叉过的字段必须还能看见，否则这把叉永远去不掉（宁多勿少）
         assertEquals(List.of("phone"),
                 view.getCandidates().stream().map(RuleConsoleView.FieldCandidateView::getKey).toList());
         assertEquals(1, card(view, "READ").getRules().size());
@@ -120,7 +110,6 @@ class PermissionColumnRuleConsoleTest {
         givenRows();
         RuleConsoleView view = queryService.ruleConsole(VIEW).block();
 
-        // 候选按扫描出来的字段顺序（源码声明顺序），不做字典序重排
         assertEquals(List.of("id", "username", "phone", "nickname"),
                 view.getCandidates().stream().map(RuleConsoleView.FieldCandidateView::getKey).toList());
         assertEquals(List.of("username"), view.getRequiredFields());
@@ -133,8 +122,6 @@ class PermissionColumnRuleConsoleTest {
         assertEquals(1972, assertThrows(PermissionColumnTargetClassInvalidException.class,
                 () -> queryService.ruleConsole("java.util.List<com.ddd4j.SysUserView>").block()).getCode());
     }
-
-    // ------------------------------------------------------------------ 造数
 
     private void givenRows(PermissionColumnRuleEntity... rows) {
         when(repository.findByTargetClassAndDeleteStatus(anyString(), any())).thenReturn(Flux.just(rows));

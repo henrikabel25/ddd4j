@@ -69,10 +69,6 @@ public class PermissionRowQueryService {
 
     private final ObjectMapper objectMapper;
 
-    /**
-     * 授权控制台组合查询：菜单树（含按钮，menuType=3 为叶子）+ 该角色已授权菜单 + 各行范围
-     * （老口径按菜单、新口径按数据类）+ 授权集合版本戳（乐观锁，saveByRole 须原样回传）。读路径直查库。
-     */
     public Mono<GrantConsoleView> grantConsole(Long roleId) {
         if (roleId == null) {
             return Mono.error(new PermissionRowRoleIdNullException());
@@ -109,14 +105,6 @@ public class PermissionRowQueryService {
         });
     }
 
-    /**
-     * 行范围可选的数据类清单：只给读侧 View 类——运行期那 22 处调用点传的就是 {@code XxxView} 全限定名，
-     * 把 Command 类摆进行范围列表等于允许配一条永不命中的规则。
-     * <p>清单走本接口而不是列权限的清单端点：行权限 owner 未必持有列权限那条查询权限码，
-     * 跨接口取数会让"打开了行权限页却拿不到类清单"变成常态。
-     * <p>库里已存但清单里没有的类（改名/删除）照样列出并标 {@code known=false}——
-     * 藏起来只会让人以为范围没保存上，而它真正的问题是已经不生效了。
-     */
     private List<DataClassSummaryView> scopeClassOptions(Collection<String> storedClasses) {
         List<DataClassSummaryView> options = new ArrayList<>();
         Set<String> listed = new HashSet<>();
@@ -173,9 +161,9 @@ public class PermissionRowQueryService {
     }
 
     /**
-     * 生效预览：只读直查库，输出该用户的角色列表 + 每个已授权菜单的按钮功能权限、
-     * 各角色范围（目标 ID 翻译成部门/岗位/用户名称）与多角色并集合并结果。
-     * ADMIN 角色用户不受限制（admin=true，不展开菜单明细）。
+     * Effect preview: read-only — roles, button grants, each role scope with ids turned
+     * into names, and the union across roles.
+     * ADMIN holders are unrestricted (admin=true, no menu detail expanded).
      */
     public Mono<PermissionRowPreviewView> preview(PreviewQuery query) {
         Long userId = query.getUserId();
@@ -245,7 +233,7 @@ public class PermissionRowQueryService {
                         .one())
                 .collectMap(SysMenuEntity::getId, Function.identity())
                 .flatMap(menuMap -> {
-                    // 菜单（menuType=2）授权行按菜单分组；目录/按钮行不出卡片
+                    // cards come from menu rows (menuType=2); directory and button rows render none
                     Map<Long, List<PermissionRowEntity>> rowsByMenu = rows.stream()
                             .filter(r -> {
                                 SysMenuEntity m = menuMap.get(r.getMenuId());
@@ -256,7 +244,7 @@ public class PermissionRowQueryService {
                     if (rowsByMenu.isEmpty()) {
                         return Mono.just(List.of());
                     }
-                    // 已授权按钮（menuType=3）按父菜单归组
+                    // granted buttons (menuType=3) grouped under their parent menu
                     Map<Long, Set<Long>> grantedButtonIdsByParent = new HashMap<>();
                     for (PermissionRowEntity row : rows) {
                         SysMenuEntity m = menuMap.get(row.getMenuId());
@@ -264,7 +252,7 @@ public class PermissionRowQueryService {
                             grantedButtonIdsByParent.computeIfAbsent(m.getParentId(), k -> new HashSet<>()).add(m.getId());
                         }
                     }
-                    // 每个已授权菜单下的全部按钮（用于 granted ✓/✗ 展示）
+                    // every button of a granted menu, for the granted flag
                     return Flux.fromIterable(rowsByMenu.keySet())
                             .flatMap(menuId -> r2dbcEntityTemplate.select(SysMenuEntity.class)
                                     .matching(Query.query(Criteria.where("parentId").is(menuId)
@@ -354,10 +342,6 @@ public class PermissionRowQueryService {
         return item;
     }
 
-    /**
-     * 生效预览的行范围段：按数据类出卡。坐标就是运行期那个全限定名，合并走
-     * {@link RowScopeResolver#mergeScopes} —— 预览与实际拦截同一条判定，不再各算一遍。
-     */
     private Mono<List<PermissionRowPreviewView.DataClassItem>> buildDataClassItems(List<PermissionScopeEntity> scopes,
                                                                                    String filterTargetClass,
                                                                                    List<SysRoleEntity> roles) {
@@ -424,7 +408,7 @@ public class PermissionRowQueryService {
     }
 
     /**
-     * 范围目标 ID → 名称（部门/岗位/用户）。逐个按 id 查询，规避 asyncer-r2dbc-mysql 的 Criteria#in 缺陷。
+     * Scope ids to names, one query per id: Criteria#in is broken in asyncer-r2dbc-mysql.
      */
     private Mono<ScopeNames> loadScopeNames(List<PermissionRowEntity> rows) {
         Set<Long> deptIds = new HashSet<>();
@@ -463,7 +447,6 @@ public class PermissionRowQueryService {
     private record ScopeNames(Map<Long, String> deptNames, Map<Long, String> postNames, Map<Long, String> usernames,
                               Map<Long, String> roleNames) {
     }
-
 
     public Mono<PageResponse<PermissionRowView>> index(PermissionRowPageQuery query) {
         Criteria criteria = Criteria.where("delete_status").is(false);

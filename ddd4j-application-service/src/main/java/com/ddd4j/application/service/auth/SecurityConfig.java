@@ -87,7 +87,6 @@ public class SecurityConfig {
                         .anyExchange().access(authorizationManagerConfig)
                 )
                 .addFilterAt(jwtAuthenticationWebFilter(), SecurityWebFiltersOrder.AUTHENTICATION)
-                // 排在鉴权与授权之后：403 的响应不该再花一次解析；未登录请求也不会走到这里被记成"解析失败"
                 .addFilterAfter(new ColumnScopeRequestFilter(scanBaseline, columnScopeResolver),
                         SecurityWebFiltersOrder.AUTHORIZATION)
                 .exceptionHandling(exception -> exception

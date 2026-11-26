@@ -14,13 +14,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * 任务表序号 4（F9）：请求属性是行列两侧唯一的坐标来源，客户端请求头不再参与。
- * <p>不起 Spring 上下文：过滤器只做"反查 → 写属性 → 放行"三件事，用 MockServerWebExchange
- * 与桩反查器即可验完三条口径（反查到 / 反查不到 / 反查报错）。
- * <p>链一律用 {@link Mono#defer}：真链是 {@code DefaultWebFilterChain}（内部 defer），
- * 直接给个同步执行的 lambda 会在属性写入之前就跑完，测出假阴性。
- */
 @DisplayName("F9 请求属性写入：反查结果进属性，反查不到或报错都不拦请求")
 class MenuIdRequestFilterTest {
 

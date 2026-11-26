@@ -13,10 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * 主体组指纹（坐标第三段）用例：库里那五行 JSON 折出来的键，必须和值对象算出来的一字不差——
- * 配置台回传的键与保存时比对的键一旦不是同一份拼法，"保存本组"会永远报版本冲突。
- */
 class RuleSubjectFingerprintTest {
 
     private static final String VIEW = "com.ddd4j.application.service.user.dto.SysUserView";

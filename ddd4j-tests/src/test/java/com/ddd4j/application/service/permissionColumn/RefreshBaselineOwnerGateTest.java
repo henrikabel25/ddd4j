@@ -32,15 +32,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * 「刷新数据清单」（D24，序号 13）：owner 专属 + 单例加锁重扫。
- * 三条不能退让的口径：
- * <ol>
- *   <li>未登录 → {@link AccessDeniedException}（与 {@code saveByRole} 的 D21① 同口径）</li>
- *   <li>非 owner → {@link AccessDeniedException}（双重校验：按钮码把入口，服务端再判一次）</li>
- *   <li>owner → 调 {@link ColumnInventoryScanner#refreshExclusive()} 一次，返回结果</li>
- * </ol>
- */
 class RefreshBaselineOwnerGateTest {
 
     private OwnerRoleChecker ownerRoleChecker;

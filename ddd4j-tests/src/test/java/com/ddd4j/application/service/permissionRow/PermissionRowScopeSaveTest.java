@@ -58,14 +58,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * 行范围写路径（序号 14 / F6 写侧）：坐标从菜单换成数据类以后，一次 {@code saveByRole} 同时整组替换
- * "能不能进"（permission_row）与"能看哪些行"（permission_scope）。
- * 关注四件事——<b>非法类名一条都不写</b>（1977，写进去就是"配了不生效"）、
- * <b>四列全空要留行</b>（那是"该类全部可见"的有效配置，不是没配）、
- * <b>老范围列不许被洗掉</b>（本期只停写不删列，迁移脚本靠它搬数据）、
- * <b>只改范围也算改过</b>（版本戳跨两张表，否则并发覆盖没人发现）。
- */
 class PermissionRowScopeSaveTest {
 
     private static final String VIEW = "com.ddd4j.application.service.user.dto.SysUserView";
@@ -250,7 +242,6 @@ class PermissionRowScopeSaveTest {
         domainById.put(11L, grantDomain(11L, MENU_ID, List.of(1752035019016000L)));
         when(permissionRowRepository.findByRoleIdAndDeleteStatus(ROLE_ID, false)).thenReturn(Flux.just(legacy));
 
-        // 新口径的载荷：勾选同一个菜单，但 grants 里四个范围列一个都不带
         withSecurityContext(service.saveByRole(command(List.of(grant(MENU_ID)), List.of(),
                 List.of(legacy), List.of())));
 
@@ -273,8 +264,6 @@ class PermissionRowScopeSaveTest {
         SaveRoleGrantsCommand command = command(List.of(grant(MENU_ID)), List.of(scope(VIEW, List.of())), stale);
         assertThrows(PermissionRowVersionConflictException.class, () -> withSecurityContext(service.saveByRole(command)));
     }
-
-    // ------------------------------------------------------------------ 组装
 
     private SysMenuEntity pageNode(Long id) {
         SysMenuEntity menu = new SysMenuEntity();
@@ -301,9 +290,6 @@ class PermissionRowScopeSaveTest {
         return item;
     }
 
-    /**
-     * 戳按"当前库内该角色的授权行 + 范围行"现算，与 {@code grantConsole} 回传给界面的口径一致。
-     */
     private SaveRoleGrantsCommand command(List<SaveRoleGrantsCommand.GrantItem> grants,
                                           List<SaveRoleGrantsCommand.ScopeItem> scopes,
                                           List<PermissionRowEntity> currentGrants,

@@ -25,13 +25,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * 任务表序号 0 的打样：证明"全局序列化层 + 每请求作用域"这条路在 WebFlux 里走得通。
- * 三条硬结论，任一条不成立就得回去重写开发文档 F3：
- * ① 能按值的运行时类屏蔽字段（含集合与嵌套对象里的同类实例）；
- * ② 同一个 mapper 被内部 convertValue / writeValueAsString 复用时不被误伤；
- * ③ 过滤器算出的作用域能在响应编码处取到。
- */
 @WebFluxTest(ColumnScopeSpikeController.class)
 @Import({ColumnScopeSpikeController.class, ColumnScopeSpikeTest.SpikeHttpConfiguration.class})
 @DisplayName("打样：列权限字段屏蔽挂在全局序列化层")

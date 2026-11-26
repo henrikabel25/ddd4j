@@ -9,10 +9,6 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
-/**
- * 版本戳用例（D15 的口径面）：整组替换的并发拦截全靠它，所以"换了行"必须留痕——
- * 即便行数、行版本、更新时间三项都没变（同秒内的撤销+新建），也不能让后一次提交看起来无害。
- */
 class RuleVersionStampTest {
 
     @Test

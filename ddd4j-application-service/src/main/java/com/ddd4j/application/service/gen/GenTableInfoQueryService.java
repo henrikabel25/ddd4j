@@ -43,8 +43,6 @@ public class GenTableInfoQueryService {
     private String r2dbcUrl;
 
     public Mono<GenTableInfoPageResponse> index(GenTableInfoPageQuery query) {
-        // 这一页是裸 SQL（information_schema），不走 Criteria，所以守卫要单独接在拼 SQL 之前；
-        // SQL 是普通字符串拼接，必须包 defer，否则摘掉 defer 就是"先查库再判权限"。
         return columnCriteriaGuard.rejectIfHidden(GenTableInfoView.class,
                         ColumnCriteriaGuard.conditions("tableName", query.getTableName()))
                 .then(Mono.defer(() -> indexPage(query)));
@@ -183,6 +181,5 @@ public class GenTableInfoQueryService {
                     }
                 });
     }
-
 
 }

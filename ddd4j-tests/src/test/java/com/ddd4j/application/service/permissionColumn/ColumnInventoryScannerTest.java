@@ -15,11 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * 任务表序号 2 的窄验收（`04-开发文档.md` F2 验收 1–4）。
- * <p>不连库、不起 Spring 上下文：扫描器只依赖反射。Redis 副本传 null，走的正是
- * "写缓存失败只 warn、内存快照照常发布"那条 fail-open 分支（验收 3 顺手一起证）。
- */
 @DisplayName("F2 数据类扫描：清单、字段、必填、结构、页面绑定、失败不拖启动")
 class ColumnInventoryScannerTest {
 
@@ -110,7 +105,6 @@ class ColumnInventoryScannerTest {
                 "写侧类也要绑页面，配置台的命令字段清单靠它");
         assertTrue(baseline.classNamesOfPage("/gen/table").contains(GEN_TABLE_INFO_VIEW),
                 "生成模块的页面绑定是 A16（零改动受保护）的依据");
-        // 页面与数据类是多对多（实测菜单页要读角色清单），授权上界按"该页绑定的类全集"判，不能只取主类
         assertTrue(baseline.classNamesOfPage("/sys/menu").contains(SYS_ROLE_VIEW),
                 "菜单页应绑到 SysRoleView，绑定关系漏了会让序号 10 的上界判错");
         assertTrue(baseline.scanned(SYS_USER_VIEW).orElseThrow().pagePaths().contains("/sys/user"),
@@ -125,7 +119,6 @@ class ColumnInventoryScannerTest {
         ScanBaseline.ScanResult second = scanner.scan();
         assertEquals(first.classesByName().keySet(), second.classesByName().keySet(), "同一份代码两次扫描结果要一致");
         assertSame(baseline.current(), second);
-        // 结构字段清单是常量集（D6 硬豁免），与本轮扫描成败无关
         assertTrue(ColumnInventoryScanner.STRUCT_FIELDS.containsAll(
                 List.of("id", "parentId", "children", "hasChildren", "version", "deleteStatus")));
     }
@@ -150,7 +143,6 @@ class ColumnInventoryScannerTest {
     void lockedFieldsAreStable() {
         Set<String> locked = baseline.lockedFields(sysUserView);
         assertTrue(locked.containsAll(Set.of("id", "version", "deleteStatus", "username")), locked.toString());
-        // 与既有口径一致：先结构字段（字典序）再必填（字典序），两段各自稳定，逐页 diff 才对得上
         List<String> ordered = List.copyOf(locked);
         ScannedClass scanned = baseline.scanned(SYS_USER_VIEW).orElseThrow();
         List<String> structPart = ordered.subList(0, scanned.structFields().size());
@@ -160,9 +152,6 @@ class ColumnInventoryScannerTest {
         assertEquals(scanned.requiredFields().stream().sorted().toList(), requiredPart);
     }
 
-    /**
-     * 清单里不存在的类，用来证明 fail-open（内部类名带 {@code $}，本就被扫描范围排除）。
-     */
     private static final class UnscannedDto {
     }
 }

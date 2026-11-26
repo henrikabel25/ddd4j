@@ -10,12 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * 「部门以及以下」在列侧的命中口径（D25）：规则里存的是<b>父部门</b>，判定看用户直属部门的祖先链（含自身），
- * 所以配父部门能盖到子部门的人，反向（配子部门管父部门的人）盖不到。
- * <p>另外三列口径不变（D13）：{@code dept_ids} 仍是精确相等不递归、岗位不展开、角色/人员取交集。
- * 本用例把这条界线一起钉住——防止哪天顺手把"部门"那列也递归了，那会让两个主体列变成同一件事。
- */
 class ColumnScopeDeptTreeMatchTest {
 
     private static final Long ROOT = 100L;

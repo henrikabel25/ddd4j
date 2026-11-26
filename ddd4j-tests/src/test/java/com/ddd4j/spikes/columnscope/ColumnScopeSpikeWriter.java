@@ -14,10 +14,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/**
- * 备用路线：自定义写手在订阅时读 Reactor 上下文，把作用域折进编码 hints。
- * 定稿走的是编码器直接从请求属性取作用域那条更短的路，这里保留是为了证明备选方案同样可行。
- */
 class ColumnScopeSpikeWriter extends EncoderHttpMessageWriter<Object> {
 
     static final AtomicBoolean WRITE_INVOKED = new AtomicBoolean();

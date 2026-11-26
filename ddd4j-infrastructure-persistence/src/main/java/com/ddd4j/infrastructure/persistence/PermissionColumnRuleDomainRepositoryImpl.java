@@ -39,9 +39,6 @@ public class PermissionColumnRuleDomainRepositoryImpl implements PermissionColum
 
             domain.setPermissionColumnRuleId(new PermissionColumnRuleId(e.getId()));
 
-            // 坐标 (数据类, 动作) + 五类主体 + 黑名单，全部走值对象的字符串入口把关（1972/1973/1974）。
-            // 老行（target_class 为空串）在这里就抛 1972：它没有坐标、运行期永不生效，
-            // 配置台的"失效规则可删可迁"（序号 12）要的是带容忍的读取路径，不在这一层顺手放宽。
             domain.setPermissionColumnRuleBasicInfo(PermissionColumnRuleBasicInfo.of(e.getTargetClass(), e.getAction(),
                     readIds(e.getRoleIds()), readIds(e.getDeptIds()), readIds(e.getDeptTreeIds()),
                     readIds(e.getPostIds()), readIds(e.getUserIds()),
@@ -73,15 +70,13 @@ public class PermissionColumnRuleDomainRepositoryImpl implements PermissionColum
         entity.setDeptTreeIds(writeIds(basicInfo.deptTreeIds()));
         entity.setPostIds(writeIds(basicInfo.postIds()));
         entity.setUserIds(writeIds(basicInfo.userIds()));
-        // 黑名单恒写 JSON 数组：空数组 = 一个都不叉 = 全可见（D2），与"没有这行"同结果、不同来源。
         entity.setExcludedFields(writeExcludedFields(basicInfo.excludedFieldNames()));
-        // menu_id / entity_group / field_rules 三个老列一概不写：坐标已换成 (数据类, 动作)，
-        // field_rules 与 entity_group 在实体上是 @Transient（写 null 会把历史值抹掉）。
 
         entity.setUpdateBy(domain.getUpdateBy());
         entity.setCreateBy(domain.getCreateBy());
-        // 审计时间显式落值：模板默认写法会把 null 审计时间写库，导致版本戳第三位（max(update_time)）
-        // 恒为 0、同数量全量替换后戳值不变，乐观锁漏判。update_time 恒取当前时间（与 ON UPDATE 语义一致）。
+        // audit timestamps are written on purpose: null would pin max(update_time) in the
+        // stamp at 0, so a full replace of the same count would look unchanged and the
+        // lock would miss it. update_time always moves, the way ON UPDATE CURRENT_TIMESTAMP does.
         entity.setCreateTime(domain.getCreateTime() != null ? domain.getCreateTime() : LocalDateTime.now());
         entity.setUpdateTime(LocalDateTime.now());
         entity.setDeleteStatus(domain.getDeleteStatus());

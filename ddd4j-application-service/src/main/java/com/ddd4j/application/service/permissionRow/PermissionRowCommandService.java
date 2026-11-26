@@ -53,7 +53,7 @@ import java.util.Set;
 public class PermissionRowCommandService {
 
     /**
-     * 菜单类型：1=目录，2=菜单，3=按钮。仅菜单（2）允许配置行级数据范围。
+     * Menu type: 1=directory, 2=menu, 3=button. Only menus may carry a row scope.
      */
     private static final int MENU_TYPE_MENU = 2;
 
@@ -102,20 +102,12 @@ public class PermissionRowCommandService {
                 }).then();
     }
 
-    /**
-     * 按角色全量保存两件事：{@code grants} = "能不能进"（{@code permission_row}，坐标是菜单，
-     * 新增行插入、消失行物理删除），{@code scopes} = "能看哪些行"（{@code permission_scope}，
-     * 坐标是数据类，逐类覆盖、未提交的软删）。授权行的四个范围列本期起停写（列留着，等迁移脚本搬）。
-     * 乐观锁：事务内先对角色行 SELECT ... FOR UPDATE 串行化并发保存，
-     * 再重算两张表的集合版本戳与入参 version 比对，不一致即抛并发冲突异常回滚。
-     */
     @Transactional(rollbackFor = Exception.class)
     public Mono<Void> saveByRole(SaveRoleGrantsCommand command) {
         if (command.getRoleId() == null) {
             return Mono.error(new PermissionRowRoleIdNullException());
         }
 
-        // D21①行权限上界：只有 owner 才能授予行权限（授予他人访问权是特权操作）
         return ReactiveSecurityUtils.getCurrentUserId()
                 .flatMap(ownerRoleChecker::hasOwnerRole)
                 .flatMap(isOwner -> {
@@ -136,7 +128,6 @@ public class PermissionRowCommandService {
             }
         }
 
-        // 范围坐标先验后写：类名不在清单里 / 是写侧 Command 类 → 运行期永远匹配不上，直接 1977 挡住
         Map<String, SaveRoleGrantsCommand.ScopeItem> desiredScopes = new LinkedHashMap<>();
         for (SaveRoleGrantsCommand.ScopeItem scope : command.getScopes() == null
                 ? List.<SaveRoleGrantsCommand.ScopeItem>of() : command.getScopes()) {
@@ -155,12 +146,12 @@ public class PermissionRowCommandService {
 
         List<Long> menuIds = grants.stream().map(SaveRoleGrantsCommand.GrantItem::getMenuId).toList();
 
-        // 行锁必须是事务内首个语句：并发事务在此排队，先到者提交后后到者的快照才包含其写入
+        // the lock has to be the first statement: only then does the losing transaction read a
         return sysRoleRepository.lockByIdForUpdate(command.getRoleId())
                 .thenMany(sysMenuRepository.findByIdInAndDeleteStatus(menuIds, false))
                 .collectMap(SysMenuEntity::getId, SysMenuEntity::getMenuType)
                 .flatMap(typeMap -> {
-                    // 聚合不变量：目录(1)/按钮(3) 的授权行四个范围列必须为空
+                    // aggregate invariant: directory/button rows keep every scope column empty
                     Map<Long, PermissionRowBasicInfo> desired = new HashMap<>();
                     for (SaveRoleGrantsCommand.GrantItem grant : grants) {
                         PermissionRowBasicInfo basicInfo = new PermissionRowBasicInfo(
@@ -178,7 +169,6 @@ public class PermissionRowCommandService {
                             permissionScopeRepository.findByRoleIdInAndDeleteStatus(List.of(command.getRoleId()), false)
                                     .collectList())
                             .flatMap(tuple -> {
-                                // 乐观锁比对：戳跨 permission_row + permission_scope 两张表
                                 if (!GrantVersionStamp.of(tuple.getT1(), tuple.getT2()).equals(command.getVersion())) {
                                     return Mono.<Void>error(new PermissionRowVersionConflictException());
                                 }
@@ -196,11 +186,6 @@ public class PermissionRowCommandService {
                 .then(invalidateGrantCaches());
     }
 
-    /**
-     * 授权行（"能不能进"）的整组替换：新增行插入、消失行物理删除（软删会占用 uk_role_menu 唯一键）。
-     * <p>已有行不写：菜单行的可变内容只剩四个范围列，而范围列本期起停写（列不删，老值由迁移脚本搬走），
-     * 覆盖它等于把迁移前那几处配置洗成 null。
-     */
     private List<Mono<?>> replaceGrants(Long roleId, Map<Long, PermissionRowBasicInfo> desired,
                                         List<PermissionRowDomain> existing) {
         Map<Long, PermissionRowDomain> existingByMenu = new HashMap<>();
@@ -226,12 +211,6 @@ public class PermissionRowCommandService {
         return ops;
     }
 
-    /**
-     * 行范围（"能看哪些行"）的整组替换：坐标 (角色, 数据类)，本次提交的逐类新增或覆盖，
-     * 库里存在但本次没提交的软删（{@code delete_status=1}，本表无唯一键，不必物理删）。
-     * <p>四列全空的行 = 该数据类全部可见，是有效配置而不是"没配"，所以删除维度要留一行空范围。
-     * 与库内完全一致的类不落 save：否则每次保存都会把版本戳推高，把"他人改过"与"我没改"混成一谈。
-     */
     private List<Mono<?>> replaceScopes(Long roleId, Map<String, SaveRoleGrantsCommand.ScopeItem> desired,
                                         List<PermissionScopeEntity> existing) {
         Map<String, PermissionScopeEntity> existingByClass = new HashMap<>();
@@ -283,10 +262,6 @@ public class PermissionRowCommandService {
         return ids != null && new HashSet<>(ids).size() != ids.size();
     }
 
-    /**
-     * 维度列表 → JSON 数组字符串，口径与 {@code PermissionRowDomainRepositoryImpl} 一致：
-     * 空列表写 null（"该维度不参与"），由 {@code RowScopeResolver.parseIds} 读回。
-     */
     private String writeIds(List<Long> ids) {
         if (ids == null || ids.isEmpty()) {
             return null;
@@ -299,7 +274,7 @@ public class PermissionRowCommandService {
     }
 
     /**
-     * 授权级联清理：角色被软删时，同步软删该角色全部授权行（含范围配置），并失效相关缓存。
+     * Cascade on soft-deleting a role: soft-delete its grants, drop the caches.
      */
     public Mono<Void> cascadeDeleteByRoleIds(List<Long> roleIds) {
         if (CollectionUtils.isEmpty(roleIds)) {
@@ -313,7 +288,7 @@ public class PermissionRowCommandService {
     }
 
     /**
-     * 授权级联清理：角色被还原时，同步还原该角色已软删的授权行，并失效相关缓存。
+     * Cascade on restoring a role.
      */
     public Mono<Void> cascadeRestoreByRoleIds(List<Long> roleIds) {
         if (CollectionUtils.isEmpty(roleIds)) {
@@ -327,7 +302,7 @@ public class PermissionRowCommandService {
     }
 
     /**
-     * 授权级联清理：角色被彻底删除时，同步物理删除该角色全部授权行（无论软删状态），并失效相关缓存。
+     * Cascade on permanently deleting a role: physical delete of every grant row.
      */
     public Mono<Void> cascadeWipeByRoleIds(List<Long> roleIds) {
         if (CollectionUtils.isEmpty(roleIds)) {
@@ -341,7 +316,7 @@ public class PermissionRowCommandService {
     }
 
     /**
-     * 授权级联清理：菜单/按钮被软删时，同步软删引用这些菜单 ID（含后代）的授权行，并失效相关缓存。
+     * Cascade on soft-deleting menus/buttons, descendants included.
      */
     public Mono<Void> cascadeDeleteByMenuIds(List<Long> menuIds) {
         if (CollectionUtils.isEmpty(menuIds)) {
@@ -355,7 +330,7 @@ public class PermissionRowCommandService {
     }
 
     /**
-     * 授权级联清理：菜单/按钮被还原时，同步还原引用这些菜单 ID（含后代）的已软删授权行，并失效相关缓存。
+     * Cascade on restoring menus/buttons.
      */
     public Mono<Void> cascadeRestoreByMenuIds(List<Long> menuIds) {
         if (CollectionUtils.isEmpty(menuIds)) {
@@ -369,7 +344,7 @@ public class PermissionRowCommandService {
     }
 
     /**
-     * 授权级联清理：菜单/按钮被彻底删除时，同步物理删除引用这些菜单 ID（含后代）的授权行（无论软删状态），并失效相关缓存。
+     * Cascade on permanently deleting menus/buttons: physical delete.
      */
     public Mono<Void> cascadeWipeByMenuIds(List<Long> menuIds) {
         if (CollectionUtils.isEmpty(menuIds)) {
@@ -383,8 +358,8 @@ public class PermissionRowCommandService {
     }
 
     /**
-     * 授权变更后失效相关缓存：行级范围解析缓存（row:scope 前缀，row-scope 子域约定）、
-     * 用户鉴权缓存与菜单树缓存（登录装配数据源为本表）。
+     * After a grant change the row-scope cache (row:scope prefix, the row-scope sub-domain
+     * convention), the auth cache and the menu-tree cache this table feeds all go stale.
      */
     private Mono<Void> invalidateGrantCaches() {
         return reactiveRedisCacheHelper.deleteCache("row:scope:*").onErrorResume(e -> Mono.empty())

@@ -21,12 +21,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * 序号 6 读侧过滤器：作用域只往请求属性上备，且<b>认证链路的接口一律不备</b>（D17）。
- * <p>"登录链路被列权限打断"是这一轮真浏览器跑出来的：{@code getMenuTreeWithPermission} 的
- * {@code path} 被叉 → vben 建不出路由 → 受限账号卡在 "Loading Menu..."。这条必须有用例钉住，
- * 否则下次有人把豁免改成前缀匹配又会静默复发。
- */
 @DisplayName("F3 读侧过滤器：业务接口备作用域、登录链路整条豁免、异常与空作用域不备")
 class ColumnScopeRequestFilterTest {
 
@@ -78,7 +72,6 @@ class ColumnScopeRequestFilterTest {
     @Test
     @DisplayName("登录链路接口：整条豁免，连解析都不发起（前缀匹配会顺手放过 /sys/menu/index）")
     void authChainPathIsFullyExempt() {
-        // 真浏览器实测：建路由打的是 /sys/menu/all（api/core/menu.ts getAllMenusApi）
         for (String path : List.of("/sys/menu/all", "/sys/menu/getMenuTreeWithPermission")) {
             ColumnScope scope = run(exchange(path));
 

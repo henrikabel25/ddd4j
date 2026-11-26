@@ -8,8 +8,8 @@ import java.io.Serializable;
 import java.util.List;
 
 /**
- * 生效预览读模型：用户的角色列表 + 每个已授权菜单的功能权限（按钮）、各角色范围（目标已翻译为名称）、合并结果。
- * admin=true 表示该用户拥有 ADMIN 角色，不受行级数据权限限制。
+ * Effect preview read model: roles, button grants, per-role scope, merged union.
+ * admin=true: the user holds ADMIN, so no row limit applies.
  */
 @Data
 public class PermissionRowPreviewView implements Serializable {
@@ -25,9 +25,6 @@ public class PermissionRowPreviewView implements Serializable {
 
     private List<MenuItem> menus;
 
-    /**
-     * 行范围（坐标 = 数据类）：该用户全部角色在 {@code permission_scope} 上的配置与合并结果。
-     */
     private List<DataClassItem> dataClasses;
 
     @Data
@@ -50,17 +47,17 @@ public class PermissionRowPreviewView implements Serializable {
         private String menuName;
 
         /**
-         * 该菜单下全部按钮（含未授权），granted 标记该用户是否拥有。
+         * Every button of the menu, flagged granted or not.
          */
         private List<ButtonItem> buttons;
 
         /**
-         * 各角色在该菜单的范围配置（目标 ID 已翻译为名称）。
+         * Per-role scope for this menu, ids resolved to names.
          */
         private List<RoleScopeItem> roleScopes;
 
         /**
-         * 多角色并集合规结果。
+         * Union across the user roles.
          */
         private MergedScope merged;
     }
@@ -68,26 +65,14 @@ public class PermissionRowPreviewView implements Serializable {
     @Data
     public static class DataClassItem implements Serializable {
 
-        /**
-         * 数据类全限定名。
-         */
         private String targetClass;
 
         private String simpleName;
 
-        /**
-         * 该类是否还在代码扫描清单里。false = 类已改名/删除，这条范围不生效（界面标红，不必再去猜列表为什么没变）。
-         */
         private Boolean known;
 
-        /**
-         * 各角色的范围配置（目标 ID 已翻译为名称）。
-         */
         private List<RoleScopeItem> roleScopes;
 
-        /**
-         * 多角色并集合规结果，与运行期同一条 {@code RowScopeResolver.mergeScopes}。
-         */
         private MergedScope merged;
     }
 

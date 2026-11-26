@@ -9,10 +9,6 @@ import reactor.util.context.Context;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * 打样里"每请求作用域"的来源：按请求路径决定屏蔽哪些字段，等价于正式实现里
- * 由列权限解析结果决定的那份数据。同时写 exchange 属性与 Reactor 上下文，好比较两条取值路径。
- */
 class ColumnScopeSpikeFilter implements WebFilter {
 
     static final java.util.concurrent.atomic.AtomicBoolean SCOPE_RESOLVED =

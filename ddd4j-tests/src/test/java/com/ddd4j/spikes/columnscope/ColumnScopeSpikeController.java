@@ -11,7 +11,6 @@ import java.util.List;
 
 import static com.ddd4j.spikes.columnscope.ColumnScopeSpikeFixtures.customer;
 
-/** 打样接口：分别走"直接返回"和"返回 Mono"两条写出路径，都套着 ApiResponse + 分页。 */
 @RestController
 @RequestMapping("/spike/column-scope")
 public class ColumnScopeSpikeController {

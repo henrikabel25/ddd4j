@@ -30,73 +30,25 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/**
- * 数据类扫描器（本期唯一的"新能力"）：列权限的坐标从"菜单"换成"数据类 + 动作"以后，
- * <b>到底有哪些数据类、每个类有哪些字段、哪些必填/结构、哪个页面在用哪份数据</b>只能从代码里扫出来。
- * 产物被三处共用，禁止各算各的（见 {@link ScanBaseline}）。
- *
- * <h2>扫法（不引入新依赖）</h2>
- * <ul>
- *   <li><b>范围</b>：{@code com.ddd4j.**} 下类名以 {@code View} / {@code Command} 结尾、且包名含
- *       {@code .dto} 的类（实测现有命名已统一：{@code SysUserView}、{@code SysUserCommand}、
- *       {@code GenTableInfoView} 全在 {@code …service.<模块>.dto} 里）。内部类（类名带 {@code $}）不算数据类。</li>
- *   <li><b>字段集</b>：record 取 {@code getRecordComponents()}，普通类取 {@code getDeclaredFields()}
- *       去掉 {@code static}/{@code transient}/合成字段并沿父类上溯。实测 47 个 View/Command 全是
- *       Lombok {@code @Data} 单层类（无父类继承、无构造器校验），所以不需要递归展开继承链以外的猜测。</li>
- *   <li><b>必填</b>：两条静态来源——字段上的 {@code @NotNull}/{@code @NotBlank}/{@code @NotEmpty}
- *       （实测出现在 {@code SaveRoleGrantsCommand}、{@code SaveMenuRulesCommand} 上），
- *       以及内置页面常量表 {@link #BUILTIN_REQUIRED_FIELDS}（D11 第二轨，本类是唯一来源）。
- *       生成模块原先那条「查 {@code gen_columns} 拿元数据字段」的轨道随"页面 + 实体组"派生一起退场：
- *       规则改成挂在<b>数据类</b>上之后不需要按页面猜字段，扫描器也保持无库可依。</li>
- *   <li><b>页面↔数据类</b>：扫 {@code com.ddd4j.web} 的控制器，取类上 {@code @RequestMapping} 前缀为页面路径，
- *       再顺着控制器注入的 {@code *QueryService} / {@code *CommandService} 的方法签名（泛型返回类型与入参类型）
- *       收集它们产出/消费的 View / Command 类。<b>映射不到就是空集</b>，不做名字或包名推断。</li>
- * </ul>
- *
- * <h2>失败口径（C-3 fail-open）</h2>
- * 扫描整体 {@code try/catch}：任何异常只 WARN 并<b>沿用上一份基线</b>，绝不拖住启动、绝不抛给调用方。
- * 启动钩子排在 {@link ApplicationReadyEvent}，且放到 {@code boundedElastic} 上跑，不占启动线程。
- */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class ColumnInventoryScanner {
 
-    /**
-     * D6 结构字段豁免（清单唯一来源）：硬编码常量，任何页面、任何数据类都不许剔除
-     * —— 剔了 {@code id} 行操作与编辑定位就失效，剔了 {@code version} 乐观锁形同放开并发覆盖，
-     * 剔了 {@code parentId}/{@code children}/{@code hasChildren} 树展不开，剔了 {@code deleteStatus} 回收站失能。
-     * <p>写侧守卫与配置台的置灰集都读这一个常量，不再有第二份清单。
-     */
     public static final Set<String> STRUCT_FIELDS = Set.of(
             "id", "parentId", "children", "hasChildren", "version", "deleteStatus");
 
-    /**
-     * 内置页面必填常量表（D11 第二轨）：键为实体组名（权限码前两段），值为 JSON 字段名。
-     * 逐项对照领域校验，只收"缺了会被领域层拒绝"的字段，不收前端约定必填
-     * （口径与本表搬迁前完全一致；宁缺不滥，误置灰会让 owner 配不出规则）。
-     */
     private static final Map<String, Set<String>> BUILTIN_REQUIRED_FIELDS = Map.of(
-            // Account 的 Username/Password record + SysUserDomainFactoryImpl 的 deptId + updateUser 的 deptId 校验
             "sys:user", Set.of("username", "password", "deptId"),
             // RoleBasicInfo(roleName, roleCode) + RoleExtendInfo(roleStatus)
             "sys:role", Set.of("roleName", "roleCode", "roleStatus"),
-            // DeptBasicInfo(deptName)；parentId 由 STRUCT_FIELDS 覆盖
             "sys:dept", Set.of("deptName"),
             // PostBasicInfo(postCode, postName) + PostExtendInfo(sortOrder, postStatus)
             "sys:post", Set.of("postCode", "postName", "sortOrder", "postStatus"),
-            // MenuExtendInfo.menuType（策略 check 处 Integer 拆箱，null 直接 NPE）+ Button.permission（record 校验）
             "sys:menu", Set.of("menuType", "permission"),
-            // DictBasicInfo(dictName, dictCode) + DictExtendInfo + DictItemBasicInfo + DictItemExtendInfo：
-            // 字典与字典项同属 sys:dict 组，必填取两实体并集，否则字典项新增会事后失败（D11 要消灭的场景）
             "sys:dict", Set.of("dictName", "dictCode", "sortOrder", "dictStatus",
                     "itemLabel", "itemValue", "itemStatus"));
 
-    /**
-     * 数据类 → 它承载的实体组：把内置必填常量表落到具体类上的<b>显式</b>声明（精确类全名，
-     * 禁止包名/后缀/前缀推断）。扫不到绑定的类（{@code GenView}、{@code ProjectTreeView} 这类
-     * 聚合返回体）故意留空 = 只按注解判必填，不把"我没核对过"写成"它没有必填"。
-     */
     private static final Map<String, Set<String>> CLASS_GROUPS = Map.ofEntries(
             Map.entry(dto("user", "SysUserView"), Set.of("sys:user")),
             Map.entry(dto("user", "SysUserCommand"), Set.of("sys:user")),
@@ -112,7 +64,6 @@ public class ColumnInventoryScanner {
             Map.entry(dto("post", "SysPostCommand"), Set.of("sys:post")),
             Map.entry(dto("menu", "SysMenuView"), Set.of("sys:menu")),
             Map.entry(dto("menu", "SysMenuCommand"), Set.of("sys:menu")),
-            // 字典与字典项两组页面共用 sys:dict（E12/C-1 实测前两段派生同组），必填是并集
             Map.entry(dto("dict", "SysDictView"), Set.of("sys:dict")),
             Map.entry(dto("dict", "SysDictCommand"), Set.of("sys:dict")),
             Map.entry(dto("dict", "SysDictItemView"), Set.of("sys:dict")),
@@ -135,22 +86,14 @@ public class ColumnInventoryScanner {
     private static final String WEB_PACKAGE = "com.ddd4j.web";
     private static final String REQUEST_MAPPING_ANNOTATION = "org.springframework.web.bind.annotation.RequestMapping";
     private static final Set<String> REQUIRED_ANNOTATIONS = Set.of("NotNull", "NotBlank", "NotEmpty");
-    /**
-     * 基线 JSON 的存活期。Redis helper 只提供带 TTL 的写入（禁改清单里的公共文件），
-     * 这里取十年——实际语义就是"不过期、每次刷新覆盖"。
-     */
     private static final Duration BASELINE_TTL = Duration.ofDays(3650);
 
     private final ScanBaseline scanBaseline;
 
     private final ReactiveRedisCacheHelper reactiveRedisCacheHelper;
 
-    /** D24 单例加锁位：保证同一时刻只有一轮全类路径扫描在跑。 */
     private final AtomicBoolean refreshing = new AtomicBoolean(false);
 
-    /**
-     * 内置组的必填字段：扫描器自己算 requiredFields 与配置台读清单都走这一个方法，不留第二处口径。
-     */
     public static Set<String> builtinRequired(String group) {
         if (group == null) {
             return Set.of();
@@ -159,10 +102,6 @@ public class ColumnInventoryScanner {
         return fields == null ? Set.of() : fields;
     }
 
-    /**
-     * 启动后跑一轮：先从 Redis 拿上一份基线顶上（多实例/重启后立刻可用），再重扫覆盖它。
-     * 放后台线程，扫描耗时不计入启动时间。
-     */
     @EventListener(ApplicationReadyEvent.class)
     public void scanAfterStartup() {
         reactor.core.scheduler.Schedulers.boundedElastic().schedule(() -> {
@@ -171,9 +110,6 @@ public class ColumnInventoryScanner {
         });
     }
 
-    /**
-     * 全量重扫并对外发布。返回本轮基线；<b>失败返回上一份</b>（不抛异常）。
-     */
     public ScanBaseline.ScanResult scan() {
         long startedAt = System.currentTimeMillis();
         long beganNanos = System.nanoTime();
@@ -202,19 +138,10 @@ public class ColumnInventoryScanner {
         }
     }
 
-    /**
-     * 配置台"刷新清单"按钮走这里（F7）：与启动同一份逻辑，扫完立刻生效。
-     */
     public ScanBaseline.ScanResult refresh() {
         return scan();
     }
 
-    /**
-     * 单例加锁版重扫（03-UI稿 §5 D24「全局单例加锁」）：同一时刻只跑一轮全类路径扫描，
-     * 后来的并发调用直接顶用当前基线（前一轮很快就覆盖了它），不排队、不起第二轮。
-     * <p>扫描是反射 + 一次 Redis 写，属阻塞操作，放 {@code boundedElastic}，不占事件循环。
-     * <p>失败口径沿用 {@link #scan()} 的 fail-open：任何异常只 WARN 并返回上一份基线，基线不动。
-     */
     public Mono<ScanBaseline.ScanResult> refreshExclusive() {
         return Mono.defer(() -> {
             if (!refreshing.compareAndSet(false, true)) {
@@ -226,8 +153,6 @@ public class ColumnInventoryScanner {
                     .doFinally(signal -> refreshing.set(false));
         });
     }
-
-    // ------------------------------------------------------------------ 数据类清单
 
     private ScannedClass scanClass(Class<?> type, Set<String> pagePaths) {
         List<String> fieldNames = fieldNamesOf(type);
@@ -242,9 +167,6 @@ public class ColumnInventoryScanner {
         return new ScannedClass(type.getName(), sourceOf(type), fieldNames, required, struct, pagePaths);
     }
 
-    /**
-     * 读侧 View / 写侧 Command：按类名后缀分类，后缀本身就是项目里既定的命名约定（实测 47/47 吻合）。
-     */
     private static ScannedClass.Source sourceOf(Class<?> type) {
         return type.getSimpleName().endsWith("Command") ? ScannedClass.Source.COMMAND : ScannedClass.Source.VIEW;
     }
@@ -269,10 +191,6 @@ public class ColumnInventoryScanner {
         return names;
     }
 
-    /**
-     * 校验注解轨：字段（record 则是组件）上带 {@code @NotNull}/{@code @NotBlank}/{@code @NotEmpty}。
-     * 按注解类的简单名匹配，扫描器因此不依赖具体校验实现包。
-     */
     private static Set<String> annotatedRequiredOf(Class<?> type) {
         Set<String> required = new LinkedHashSet<>();
         if (type.isRecord()) {
@@ -311,9 +229,6 @@ public class ColumnInventoryScanner {
         return types;
     }
 
-    /**
-     * 名字规则就是范围：包名含 {@code .dto.}、类名以 View / Command 结尾、非内部类。
-     */
     private static final TypeFilter DATA_CLASS_FILTER = (reader, factory) ->
             isDataClassName(reader.getClassMetadata().getClassName());
 
@@ -327,12 +242,6 @@ public class ColumnInventoryScanner {
         return className.endsWith("View") || className.endsWith("Command");
     }
 
-    // ------------------------------------------------------------------ 页面 ↔ 数据类
-
-    /**
-     * 类全名 → 用到它的页面路径集合。来源是控制器自己声明的东西：类上 {@code @RequestMapping} 前缀
-     * + 注入的 Query/Command 服务的方法签名，全程无字符串猜测。
-     */
     private Map<String, Set<String>> findPageBindings() {
         Map<String, Set<String>> pagesByClass = new LinkedHashMap<>();
         for (Class<?> controller : findControllers()) {
@@ -391,9 +300,6 @@ public class ColumnInventoryScanner {
         }
     }
 
-    /**
-     * 服务方法签名里出现的 View / Command 类，含泛型实参（{@code Mono<PageResponse<SysUserView>>}）。
-     */
     private void collectServiceSignatures(Class<?> service, Set<Class<?>> out) {
         for (Method method : service.getDeclaredMethods()) {
             for (Type parameterType : method.getGenericParameterTypes()) {
@@ -442,8 +348,6 @@ public class ColumnInventoryScanner {
         return type != null && isDataClassName(type.getName());
     }
 
-    // ------------------------------------------------------------------ 基线的 Redis 副本
-
     private void pushToCache(ScanBaseline.ScanResult result) {
         try {
             reactiveRedisCacheHelper.setCache(ScanBaseline.BASELINE_CACHE_KEY, result, BASELINE_TTL)
@@ -454,9 +358,6 @@ public class ColumnInventoryScanner {
         }
     }
 
-    /**
-     * 重启后先顶上一份，避免首请求撞上"还没扫完"。拿不到就算了，重扫马上覆盖（权威来源是重扫）。
-     */
     public void restoreFromCache() {
         if (!scanBaseline.current().isEmpty()) {
             return;
@@ -469,8 +370,6 @@ public class ColumnInventoryScanner {
             log.warn("列权限清单基线读取异常，等本轮重扫：cause={}", e.getMessage());
         }
     }
-
-    // ------------------------------------------------------------------ 内部工具
 
     private ClassPathScanningCandidateComponentProvider provider() {
         ClassPathScanningCandidateComponentProvider provider = new ClassPathScanningCandidateComponentProvider(false);

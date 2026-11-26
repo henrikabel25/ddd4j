@@ -9,8 +9,5 @@ import java.util.List;
 
 public interface SysUserRepository extends ReactiveCrudRepository<SysUserEntity, Long> {
 
-    /**
-     * 统计指定用户 id 列表中启用的用户数量（lock_status=false 且 delete_status=false）。
-     */
     Mono<Long> countByLockStatusFalseAndDeleteStatusFalseAndIdIn(List<Long> userIds);
 }

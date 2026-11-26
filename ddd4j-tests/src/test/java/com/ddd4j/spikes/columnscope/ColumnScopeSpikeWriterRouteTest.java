@@ -23,11 +23,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * 备用路线的打样：不换编码器，只注册自定义写手，靠 Reactor 上下文把作用域带进编码 hints。
- * 定稿用的是更短的编码器路线（见 ColumnScopeSpikeTest）；这里留着，是为了万一请求属性取不到时
- * 有据可依，而不是临时再摸索一遍。
- */
 @WebFluxTest(ColumnScopeSpikeController.class)
 @Import({ColumnScopeSpikeController.class, ColumnScopeSpikeWriterRouteTest.WriterRouteConfiguration.class})
 @DisplayName("打样：备用路线（自定义写手 + Reactor 上下文）同样走得通")

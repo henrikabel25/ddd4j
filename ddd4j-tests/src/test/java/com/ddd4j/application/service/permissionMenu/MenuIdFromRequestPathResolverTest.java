@@ -9,12 +9,6 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/**
- * 任务表序号 4（F9）：页面坐标改由服务端按请求路径反查后，"单值归属"这条判定必须锁住。
- * <p>只测纯函数（{@code normalize} 与 {@code onlyParentId}），不连库：跨父节点、无父节点、
- * 路径空白这些"反查不出唯一归属"的输入一律走空结果，由调用方（过滤器 → 不写属性）落地，
- * 与 {@code EntityGroupResolver} 的 D7 口径一致 —— 绝不猜一个坐标。
- */
 @DisplayName("F9 服务端坐标反查：路径规范化与单值归属判定")
 class MenuIdFromRequestPathResolverTest {
 

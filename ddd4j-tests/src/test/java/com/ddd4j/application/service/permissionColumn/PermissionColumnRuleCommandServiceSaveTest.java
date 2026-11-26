@@ -52,11 +52,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * 保存路径用例（序号 5 / F1+F7）：坐标是 (数据类, 动作, 主体组)，一次提交只整组替换其中一组。
- * 关注三件事——<b>拒绝分支一个都不能写脏库</b>（1971/1972/1973/1974/1968/版本冲突）、
- * <b>整组替换的三条分支</b>（插入/更新/物理撤销）、<b>别的主体组不受牵连</b>。
- */
 class PermissionColumnRuleCommandServiceSaveTest {
 
     private static final String VIEW = "com.ddd4j.application.service.user.dto.SysUserView";
@@ -95,7 +90,6 @@ class PermissionColumnRuleCommandServiceSaveTest {
                 wipeService, repository, cacheHelper, scanBaseline, fingerprint, menuScopeValidator, ownerRoleChecker, sysMenuRepository,
                 mock(com.ddd4j.application.service.permissionColumn.ColumnInventoryScanner.class));
 
-        // 字段面 = 扫描产物：username 必填、id 结构字段，两者都不许打叉；phone/nickname 可以。
         when(scanBaseline.knownClassNames()).thenReturn(Set.of(VIEW));
         when(scanBaseline.scanned(VIEW)).thenReturn(Optional.of(new ScannedClass(VIEW, ScannedClass.Source.VIEW,
                 List.of("id", "username", "phone", "nickname"), Set.of("username"), Set.of("id"),
@@ -107,8 +101,6 @@ class PermissionColumnRuleCommandServiceSaveTest {
         when(wipeService.wipeByIds(any())).thenReturn(Mono.empty());
         when(factory.newInstance(any())).thenAnswer(invocation -> freshDomain(invocation.getArgument(0)));
     }
-
-    // ------------------------------------------------------------------ 拒绝分支：一条都不写
 
     @Test
     void staleVersionShouldRejectWithoutAnyWrite() {
@@ -169,7 +161,6 @@ class PermissionColumnRuleCommandServiceSaveTest {
 
     @Test
     void subjectCollidingWithAnotherGroupShouldBeRejected() {
-        // 库内已有主体组 role:[1] 的行；本次替换的是 dept:[7] 那一组，却夹带一条 role:[1] 的规则 → 1968
         PermissionColumnRuleEntity roleGroup = stored(11L, "READ", List.of(1L), List.of(), List.of("phone"), 3L);
         PermissionColumnRuleEntity deptGroup = stored(12L, "READ", List.of(), List.of(7L), List.of(), 1L);
         given(roleGroup, deptGroup);
@@ -181,8 +172,6 @@ class PermissionColumnRuleCommandServiceSaveTest {
         verify(domainRepository, never()).save(any());
         verify(wipeService, never()).wipeByIds(any());
     }
-
-    // ------------------------------------------------------------------ 整组替换的三条分支
 
     @Test
     void unchangedRuleShouldBeLeftAlone() {
@@ -215,7 +204,6 @@ class PermissionColumnRuleCommandServiceSaveTest {
 
     @Test
     void newRuleShouldBeInsertedWithoutTouchingOtherGroups() {
-        // 库里只有 dept:[7] 那一组；本次保存的是 role:[3] 这个空组（版本戳 0:0:0）→ 只插入，别的组原样不动
         PermissionColumnRuleEntity deptGroup = stored(12L, "READ", List.of(), List.of(7L), List.of("phone"), 1L);
         given(deptGroup);
         SaveMenuRulesCommand command = new SaveMenuRulesCommand();
@@ -234,7 +222,6 @@ class PermissionColumnRuleCommandServiceSaveTest {
 
     @Test
     void movingARuleToOtherSubjectsShouldUpdateThatRowInPlace() {
-        // 主体从 dept:[7] 改成 role:[3]：同一行内容更新（撤销+新建会把 id 与审计轨迹抹掉）
         PermissionColumnRuleEntity deptGroup = stored(12L, "READ", List.of(), List.of(7L), List.of("phone"), 1L);
         given(deptGroup);
         SaveMenuRulesCommand command = command("READ", deptGroup,
@@ -263,14 +250,11 @@ class PermissionColumnRuleCommandServiceSaveTest {
         verify(domainRepository, never()).save(any());
     }
 
-    // ------------------------------------------------------------------ 级联清理
-
     @Test
     void removingADeptShouldClearBothDeptColumnsAndWipeSubjectlessRule() {
         PermissionColumnRuleEntity both = stored(21L, "READ", List.of(), List.of(7L), List.of("phone"), 1);
         PermissionColumnRuleEntity roleToo = stored(22L, "READ", List.of(), List.of(7L), List.of("nickname"), 1);
         given(both, roleToo);
-        // 22 那条另有角色主体，摘掉部门后仍成立 → 更新；21 那条主体空了 → 物理删除
         domainById.put(22L, domain(22L, "READ", List.of(4L), List.of(7L), List.of(), List.of(), List.of("nickname")));
 
         service.cascadeRemoveDeptIds(List.of(7L)).block();
@@ -294,8 +278,6 @@ class PermissionColumnRuleCommandServiceSaveTest {
         verify(domainRepository, never()).save(any());
         verify(wipeService, never()).wipeByIds(any());
     }
-
-    // ------------------------------------------------------------------ 造数
 
     private void given(PermissionColumnRuleEntity... rows) {
         List<PermissionColumnRuleEntity> stored = List.of(rows);
@@ -321,9 +303,6 @@ class PermissionColumnRuleCommandServiceSaveTest {
         return entity;
     }
 
-    /**
-     * 造一行库内既有规则：实体行（指纹与版本戳的来源）+ 它对应的聚合（load 返回值），两者同一条内容。
-     */
     private PermissionColumnRuleEntity stored(Long id, String action, List<Long> roleIds, List<Long> deptIds,
                                              List<String> excluded, long version) {
         PermissionColumnRuleEntity entity = row(id, action, roleIds, deptIds, excluded);
@@ -358,9 +337,6 @@ class PermissionColumnRuleCommandServiceSaveTest {
         return item;
     }
 
-    /**
-     * 按 {@code ruleConsole} 的口径组装载荷：主体组指纹与该组版本戳都由当前库内行算出（前端原样回传）。
-     */
     private SaveMenuRulesCommand command(String action, PermissionColumnRuleEntity groupRow,
                                         List<SaveMenuRulesCommand.RuleItem> rules) {
         SaveMenuRulesCommand command = new SaveMenuRulesCommand();
@@ -372,9 +348,6 @@ class PermissionColumnRuleCommandServiceSaveTest {
         return command;
     }
 
-    /**
-     * 拒绝分支用的载荷：所有校验都发生在版本比对之前，坐标两项占位即可。
-     */
     private SaveMenuRulesCommand payload(String action, List<Long> roleIds, List<Long> deptIds,
                                          List<String> excluded) {
         SaveMenuRulesCommand command = new SaveMenuRulesCommand();

@@ -33,19 +33,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-/**
- * 列权限规则读模型（子域 1 配置台 + 通用 CRUD 列表）。读路径直查库，不穿领域对象。
- *
- * <h2>坐标 = 数据类 × 动作 × 主体组（C-1）</h2>
- * {@code ruleConsole(targetClass)} 一次返回<b>该数据类</b>的渲染面：字段面（扫描产物：字段清单、
- * 必填、结构、置灰集）+ 三个动作各一份卡片（{@code READ}/{@code CREATE}/{@code UPDATE}，互相独立），
- * 每张卡片里按<b>主体组</b>列规则，每条规则带自己那一组的版本戳（D15：乐观锁粒度是 (数据类, 动作, 主体组)）。
- *
- * <h2>字段面只有一个来源</h2>
- * 清单、必填、结构全部来自 {@link ScanBaseline}（F2 扫描产物），与保存校验读的是同一份——
- * 配置台显示的、保存时拒绝的、运行期屏蔽的必须是同一批字段名，否则"置灰"与"拒绝"会各说各话。
- * 页面/实体组那套派生（{@code EntityGroupResolver} 一类）不再参与本读模型，旧的字段元数据常量表已随之删除。
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -71,22 +58,12 @@ public class PermissionColumnRuleQueryService {
 
     private final OwnerRoleChecker ownerRoleChecker;
 
-    /**
-     * 配置台取数（C-5 唯一的取数入口，端点 {@code POST /ruleConsole?targetClass=}）。
-     * <p>类名形式非法 → 1972；类不在扫描清单里<b>不报错</b>：{@code known=false} + 空字段面 +
-     * 既有规则照常返回（否则改名后的历史规则在配置台里既看不见也删不掉）。
-     * <p>{@code owner} 由服务端判（D7 双重校验，F8 禁止前端自判）；取不到当前用户按非 owner 处理。
-     */
     public Mono<RuleConsoleView> ruleConsole(String targetClass) {
         String className = ColumnRuleCoordinate.requireClassName(targetClass);
         return ownerFlag()
                 .flatMap(owner -> loadRuleRows(className).map(rows -> assemble(className, rows, owner)));
     }
 
-    /**
-     * 当前用户是否 owner。取不到认证主体时按 {@code false}（读模型只为界面显示提示，不该因坐标可正常
-     * 打开而报错）——与 {@code MenuScopeValidator.isAuthorizedForCurrentUser} 同一写法。
-     */
     private Mono<Boolean> ownerFlag() {
         return ReactiveSecurityUtils.getCurrentUserId()
                 .onErrorResume(AccessDeniedException.class, e -> Mono.empty())
@@ -94,10 +71,6 @@ public class PermissionColumnRuleQueryService {
                 .defaultIfEmpty(false);
     }
 
-    /**
-     * 数据清单（左侧面板用）：返回所有扫描到的数据类基本信息。
-     * <p>来源：{@link ScanBaseline} 的内存快照，按类名排序输出。
-     */
     public Mono<List<DataClassSummaryView>> listDataClasses() {
         return Mono.fromCallable(() -> {
             List<DataClassSummaryView> result = new ArrayList<>();
@@ -121,8 +94,6 @@ public class PermissionColumnRuleQueryService {
         return page(query, true);
     }
 
-    // ------------------------------------------------------------------ 配置台组装
-
     private RuleConsoleView assemble(String className, List<PermissionColumnRuleEntity> rows, boolean owner) {
         RuleConsoleView view = new RuleConsoleView();
         view.setTargetClass(className);
@@ -140,8 +111,6 @@ public class PermissionColumnRuleQueryService {
         locked.addAll(requiredFields);
         view.setLockedFields(new ArrayList<>(locked));
 
-        // 候选 = 扫描到的字段（源码声明顺序）∪ 规则里已屏蔽但已扫不到的字段。
-        // 后者必须出现：类改名/字段删掉以后，管理员连"把叉去掉"都做不了就成了死规则（宁多勿少）。
         Set<String> candidateKeys = new LinkedHashSet<>(scanned.map(ScannedClass::fieldNames).orElse(List.of()));
         rows.forEach(row -> candidateKeys.addAll(readExcluded(row.getExcludedFields())));
         List<RuleConsoleView.FieldCandidateView> candidates = new ArrayList<>();
@@ -156,10 +125,6 @@ public class PermissionColumnRuleQueryService {
         return view;
     }
 
-    /**
-     * 一个动作一份卡片：该 (数据类, 动作) 下按主体组分组的规则，每条规则带本组版本戳。
-     * 没配过规则的动作出一张空卡片（前端据此渲染"全部可见"，与"没有这个动作"区分）。
-     */
     private RuleConsoleView.ActionConsole actionConsole(ColumnRuleAction action, List<PermissionColumnRuleEntity> rows) {
         RuleConsoleView.ActionConsole console = new RuleConsoleView.ActionConsole();
         console.setAction(action.name());
@@ -201,15 +166,9 @@ public class PermissionColumnRuleQueryService {
         return last < 0 ? className : className.substring(last + 1);
     }
 
-    /**
-     * 该数据类的全部存活规则行。没有坐标的老行（{@code target_class} 空串）不在其中：
-     * 它不属于任何数据类，由失效规则那一轮单独列出与清理。
-     */
     private Mono<List<PermissionColumnRuleEntity>> loadRuleRows(String targetClass) {
         return permissionColumnRuleRepository.findByTargetClassAndDeleteStatus(targetClass, false).collectList();
     }
-
-    // ------------------------------------------------------------------ 通用 CRUD 列表
 
     private Mono<PageResponse<PermissionColumnRuleView>> page(PermissionColumnRulePageQuery query, boolean recycled) {
         Criteria criteria = Criteria.where("delete_status").is(recycled);
@@ -246,8 +205,6 @@ public class PermissionColumnRuleQueryService {
         return Mono.zip(list, count).map(tuple -> new PageResponse<>(tuple.getT1(), tuple.getT2(), query.getPageNum(),
                 query.getPageSize()));
     }
-
-    // ------------------------------------------------------------------ 组装细节
 
     private static boolean isNotBlank(String raw) {
         return raw != null && !raw.isBlank();
