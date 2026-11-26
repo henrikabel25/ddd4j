@@ -34,13 +34,14 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * 行级范围解析（Permission 上下文 OHS）：给定 (用户, menuId) 解析有效数据范围。
- * 规则：ADMIN 角色不限制；无任何授权行 = fail-closed 空结果；任一行四列全空 = ALL；
- * 否则四维度并集展开为可见用户名集合（deptIds / deptTreeIds 递归子部门 / postIds 不含子岗位 / userIds）。
- * 结果缓存 key：row:scope:{userId}:{menuId}（授权保存时已统一失效 row:scope:*）。
- * <p>入口另挂菜单归属校验（D7，补 20260723 决策 9）：menuId 非页面节点或当前用户在其上无授权行 →
- * fail-closed 空结果；校验在缓存键拼出之前完成，故非法 menuId 不会污染 row:scope:*。
- * 合并/展开/create_by 口径（{@link #doResolve}、{@link #merge}、{@link #expandToUsernames}、
+ * 行级范围解析（Permission 上下文 OHS）：给定 (用户, 数据类) 解析有效数据范围。
+ * 规则（N28）：ADMIN 角色不限制；本数据类<b>无 permission_scope 行 = 不限制（ALL）</b>；
+ * 任一行四列全空 = ALL；否则四维度并集展开为可见用户名集合
+ * （deptIds / deptTreeIds 递归子部门 / postIds 不含子岗位 / userIds）。
+ * 结果缓存 key：row:scope:{userId}:{targetClass}（授权保存时已统一失效 row:scope:*）。
+ * <p>「能不能进菜单」仍由 permission_row 承担（无授权行 → 403），与本类的「进来后能看哪些行」两件事：
+ * 把 fail-closed 搬进数据范围会让只带菜单授权的角色在上线当天列表全空。
+ * 合并/展开/create_by 口径（{@link #merge}、{@link #expandToUsernames}、
  * {@link #createByInCriteria}）一律未改（需求 §10.3 红线）。
  */
 @Slf4j
@@ -85,7 +86,7 @@ public class RowScopeResolver {
      * 解析指定用户在指定数据类的有效范围（带缓存，供生效预览复用）。
      * <p><b>菜单归属校验（D7）</b>：由调用方在调用本方法前自行判断（{@code MenuScopeValidator.validate(menuId)}），
      * 本方法只负责按 {@code targetClass} 取数据范围。
-     * <p>合法坐标上的判定与 {@link #doResolve} 同源（"无授权行"本来就等于空结果）。
+     * <p>targetClass 缺失是坐标缺陷（调用方传错），与「合法坐标上没配过范围」区分开：前者 WARN + 空结果，后者按 N28 = ALL。
      * <p>ADMIN 豁免沿用 {@link #doResolve} 首行口径（常量与表达式逐字符相同，V25"豁免不变"）：
      * ADMIN 不进门禁，仍按 targetClass 无关地返回 ALL。
      */
@@ -134,12 +135,13 @@ public class RowScopeResolver {
     }
 
     /**
-     * 合并多条 permission_scope 行：无行 = fail-closed 空结果；任一行四列全空 = ALL；否则四维度并集展开。
+     * 合并多条 permission_scope 行：无行 = 不限制（N28，"没配过 = 全部可见"）；
+     * 任一行四列全空 = ALL；否则四维度并集展开。
      * 字段格式与 PermissionRowEntity 完全一致（都是 JSON 数组字符串），复用 parseIds() 与 expandToUsernames()。
      */
     public Mono<RowScopeResult> mergeScopes(List<PermissionScopeEntity> scopes) {
         if (scopes == null || scopes.isEmpty()) {
-            return Mono.just(RowScopeResult.empty());
+            return Mono.just(RowScopeResult.all());
         }
         Set<Long> deptIds = new HashSet<>();
         Set<Long> deptTreeIds = new HashSet<>();
