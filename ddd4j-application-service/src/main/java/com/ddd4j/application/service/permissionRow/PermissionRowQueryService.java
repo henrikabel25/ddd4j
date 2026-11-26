@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ddd4j.application.service.menu.SysMenuQueryService;
 import com.ddd4j.application.service.permissionColumn.ScannedClass;
+import com.ddd4j.application.service.permissionColumn.dto.DataClassSummaryView;
 import com.ddd4j.application.service.permissionColumn.ScanBaseline;
 import com.ddd4j.application.service.permissionRow.dto.*;
 import com.ddd4j.domain.permissionRow.exception.PermissionRowRoleIdNullException;
@@ -28,6 +29,8 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -76,10 +79,8 @@ public class PermissionRowQueryService {
         }
         Mono<List<com.ddd4j.application.service.menu.dto.SysMenuView>> menuTree = sysMenuQueryService.getMenuTreeWithPermission();
 
-        Mono<List<PermissionRowEntity>> rows = r2dbcEntityTemplate
-                .select(PermissionRowEntity.class)
-                .matching(Query.query(Criteria.where("role_id").is(roleId).and("delete_status").is(false)))
-                .all()
+        Mono<List<PermissionRowEntity>> rows = permissionRowRepository
+                .findByRoleIdAndDeleteStatus(roleId, false)
                 .collectList();
 
         Mono<List<PermissionScopeEntity>> scopeRows = permissionScopeRepository
@@ -101,10 +102,52 @@ public class PermissionRowQueryService {
             view.setMenuTree(tuple.getT1());
             view.setScopes(map);
             view.setClassScopes(classScopes);
+            view.setScopeClasses(scopeClassOptions(classScopes.keySet()));
             view.setCheckedMenuIds(map.keySet().stream().toList());
             view.setVersion(GrantVersionStamp.of(tuple.getT2(), tuple.getT3()));
             return view;
         });
+    }
+
+    /**
+     * 行范围可选的数据类清单：只给读侧 View 类——运行期那 22 处调用点传的就是 {@code XxxView} 全限定名，
+     * 把 Command 类摆进行范围列表等于允许配一条永不命中的规则。
+     * <p>清单走本接口而不是列权限的清单端点：行权限 owner 未必持有列权限那条查询权限码，
+     * 跨接口取数会让"打开了行权限页却拿不到类清单"变成常态。
+     * <p>库里已存但清单里没有的类（改名/删除）照样列出并标 {@code known=false}——
+     * 藏起来只会让人以为范围没保存上，而它真正的问题是已经不生效了。
+     */
+    private List<DataClassSummaryView> scopeClassOptions(Collection<String> storedClasses) {
+        List<DataClassSummaryView> options = new ArrayList<>();
+        Set<String> listed = new HashSet<>();
+        for (ScannedClass scanned : scanBaseline.current().sortedClasses()) {
+            if (scanned.source() != ScannedClass.Source.VIEW) {
+                continue;
+            }
+            options.add(classOption(scanned.className(), scanned.simpleName(),
+                    scanned.pagePaths(), true));
+            listed.add(scanned.className());
+        }
+        List<String> stale = storedClasses.stream()
+                .filter(name -> name != null && !listed.contains(name))
+                .sorted()
+                .toList();
+        for (String className : stale) {
+            int last = className.lastIndexOf('.');
+            options.add(classOption(className, last < 0 ? className : className.substring(last + 1),
+                    Set.of(), false));
+        }
+        return options;
+    }
+
+    private DataClassSummaryView classOption(String className, String simpleName,
+                                             Set<String> pagePaths, boolean known) {
+        DataClassSummaryView option = new DataClassSummaryView();
+        option.setTargetClass(className);
+        option.setSimpleName(simpleName);
+        option.setPagePaths(new ArrayList<>(pagePaths));
+        option.setKnown(known);
+        return option;
     }
 
     private PermissionRowScopeView toScopeView(String deptIds, String deptTreeIds, String postIds, String userIds) {

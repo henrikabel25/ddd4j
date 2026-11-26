@@ -1,6 +1,7 @@
 package com.ddd4j.application.service.permissionRow.dto;
 
 import com.ddd4j.application.service.menu.dto.SysMenuView;
+import com.ddd4j.application.service.permissionColumn.dto.DataClassSummaryView;
 import lombok.Data;
 
 import java.io.Serializable;
@@ -22,6 +23,11 @@ public class GrantConsoleView implements Serializable {
      * 本期起只停写不删列，界面不再据此编辑，留着只为迁移脚本与"迁前配了不生效"的对照可查。
      */
     private Map<Long, PermissionRowScopeView> scopes;
+
+    /**
+     * 行范围可选的数据类清单（只含读侧 View 类；库里已存但清单里没有的类带 known=false 摆在末尾）。
+     */
+    private List<DataClassSummaryView> scopeClasses;
 
     /**
      * 行范围：{@code permission_scope} 的现值，key = 数据类全限定名。界面"数据范围"区据此回显。
