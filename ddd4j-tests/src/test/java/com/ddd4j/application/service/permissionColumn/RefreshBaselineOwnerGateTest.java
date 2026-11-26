@@ -1,6 +1,5 @@
 package com.ddd4j.application.service.permissionColumn;
 
-import com.ddd4j.application.service.menu.MenuIdRequestFilter;
 import com.ddd4j.application.service.permissionMenu.MenuScopeValidator;
 import com.ddd4j.application.service.role.OwnerRoleChecker;
 import com.ddd4j.domain.auth.AuthUser;

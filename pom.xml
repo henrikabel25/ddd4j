@@ -154,5 +154,15 @@
                 <env>prod</env>
             </properties>
         </profile>
+        <profile>
+            <id>test</id>
+            <modules>
+                <module>ddd4j-launcher</module>
+            </modules>
+            <properties>
+                <profiles.active>test</profiles.active>
+                <env>test</env>
+            </properties>
+        </profile>
     </profiles>
 </project>
