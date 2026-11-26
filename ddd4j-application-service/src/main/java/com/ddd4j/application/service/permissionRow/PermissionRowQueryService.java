@@ -3,11 +3,14 @@ package com.ddd4j.application.service.permissionRow;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ddd4j.application.service.menu.SysMenuQueryService;
+import com.ddd4j.application.service.permissionColumn.ScannedClass;
+import com.ddd4j.application.service.permissionColumn.ScanBaseline;
 import com.ddd4j.application.service.permissionRow.dto.*;
 import com.ddd4j.domain.permissionRow.exception.PermissionRowRoleIdNullException;
 import com.ddd4j.domain.user.exception.UserNotFoundException;
 import com.ddd4j.domain.util.PageResponse;
 import com.ddd4j.infrastructure.persistence.entity.PermissionRowEntity;
+import com.ddd4j.infrastructure.persistence.entity.PermissionScopeEntity;
 import com.ddd4j.infrastructure.persistence.entity.SysDeptEntity;
 import com.ddd4j.infrastructure.persistence.entity.SysMenuEntity;
 import com.ddd4j.infrastructure.persistence.entity.SysPostEntity;
@@ -15,6 +18,7 @@ import com.ddd4j.infrastructure.persistence.entity.SysRoleEntity;
 import com.ddd4j.infrastructure.persistence.entity.SysUserEntity;
 import com.ddd4j.infrastructure.persistence.entity.SysUserRoleEntity;
 import com.ddd4j.infrastructure.persistence.r2dbc.PermissionRowRepository;
+import com.ddd4j.infrastructure.persistence.r2dbc.PermissionScopeRepository;
 import com.ddd4j.infrastructure.persistence.r2dbc.SysRoleRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
@@ -31,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -51,6 +56,10 @@ public class PermissionRowQueryService {
 
     private final PermissionRowRepository permissionRowRepository;
 
+    private final PermissionScopeRepository permissionScopeRepository;
+
+    private final ScanBaseline scanBaseline;
+
     private final SysRoleRepository sysRoleRepository;
 
     private final RowScopeResolver rowScopeResolver;
@@ -59,7 +68,7 @@ public class PermissionRowQueryService {
 
     /**
      * 授权控制台组合查询：菜单树（含按钮，menuType=3 为叶子）+ 该角色已授权菜单 + 各行范围
-     * + 授权集合版本戳（乐观锁，saveByRole 须原样回传）。读路径直查库。
+     * （老口径按菜单、新口径按数据类）+ 授权集合版本戳（乐观锁，saveByRole 须原样回传）。读路径直查库。
      */
     public Mono<GrantConsoleView> grantConsole(Long roleId) {
         if (roleId == null) {
@@ -73,23 +82,38 @@ public class PermissionRowQueryService {
                 .all()
                 .collectList();
 
-        return Mono.zip(menuTree, rows).map(tuple -> {
+        Mono<List<PermissionScopeEntity>> scopeRows = permissionScopeRepository
+                .findByRoleIdInAndDeleteStatus(List.of(roleId), false)
+                .collectList();
+
+        return Mono.zip(menuTree, rows, scopeRows).map(tuple -> {
             Map<Long, PermissionRowScopeView> map = new HashMap<>();
             for (PermissionRowEntity row : tuple.getT2()) {
-                PermissionRowScopeView scope = new PermissionRowScopeView();
-                scope.setDeptIds(readIds(row.getDeptIds()));
-                scope.setDeptTreeIds(readIds(row.getDeptTreeIds()));
-                scope.setPostIds(readIds(row.getPostIds()));
-                scope.setUserIds(readIds(row.getUserIds()));
-                map.put(row.getMenuId(), scope);
+                map.put(row.getMenuId(), toScopeView(row.getDeptIds(), row.getDeptTreeIds(),
+                        row.getPostIds(), row.getUserIds()));
+            }
+            Map<String, PermissionRowScopeView> classScopes = new HashMap<>();
+            for (PermissionScopeEntity row : tuple.getT3()) {
+                classScopes.put(row.getTargetClass(), toScopeView(row.getDeptIds(), row.getDeptTreeIds(),
+                        row.getPostIds(), row.getUserIds()));
             }
             GrantConsoleView view = new GrantConsoleView();
             view.setMenuTree(tuple.getT1());
             view.setScopes(map);
+            view.setClassScopes(classScopes);
             view.setCheckedMenuIds(map.keySet().stream().toList());
-            view.setVersion(GrantVersionStamp.of(tuple.getT2()));
+            view.setVersion(GrantVersionStamp.of(tuple.getT2(), tuple.getT3()));
             return view;
         });
+    }
+
+    private PermissionRowScopeView toScopeView(String deptIds, String deptTreeIds, String postIds, String userIds) {
+        PermissionRowScopeView scope = new PermissionRowScopeView();
+        scope.setDeptIds(readIds(deptIds));
+        scope.setDeptTreeIds(readIds(deptTreeIds));
+        scope.setPostIds(readIds(postIds));
+        scope.setUserIds(readIds(userIds));
+        return scope;
     }
 
     private List<Long> readIds(String json) {
@@ -129,16 +153,23 @@ public class PermissionRowQueryService {
                     view.setAdmin(isAdmin);
                     if (isAdmin || roles.isEmpty()) {
                         view.setMenus(List.of());
+                        view.setDataClasses(List.of());
                         return Mono.just(view);
                     }
                     List<Long> roleIds = roles.stream().map(SysRoleEntity::getId).toList();
-                    return permissionRowRepository.findByRoleIdInAndDeleteStatus(roleIds, false)
-                            .collectList()
-                            .flatMap(rows -> buildMenuItems(rows, query.getMenuId(), roles))
-                            .map(items -> {
-                                view.setMenus(items);
-                                return view;
-                            });
+                    Mono<List<PermissionRowEntity>> grantRows = permissionRowRepository
+                            .findByRoleIdInAndDeleteStatus(roleIds, false).collectList();
+                    Mono<List<PermissionScopeEntity>> scopeRows = permissionScopeRepository
+                            .findByRoleIdInAndDeleteStatus(roleIds, false).collectList();
+                    return Mono.zip(grantRows, scopeRows)
+                            .flatMap(tuple -> Mono.zip(
+                                            buildMenuItems(tuple.getT1(), query.getMenuId(), roles),
+                                            buildDataClassItems(tuple.getT2(), query.getTargetClass(), roles))
+                                    .map(both -> {
+                                        view.setMenus(both.getT1());
+                                        view.setDataClasses(both.getT2());
+                                        return view;
+                                    }));
                 }));
     }
 
@@ -249,20 +280,96 @@ public class PermissionRowQueryService {
     private PermissionRowPreviewView.RoleScopeItem toRoleScope(PermissionRowEntity row,
                                                                Map<Long, SysRoleEntity> roleMap,
                                                                ScopeNames names) {
-        List<Long> deptIds = readIds(row.getDeptIds());
-        List<Long> deptTreeIds = readIds(row.getDeptTreeIds());
-        List<Long> postIds = readIds(row.getPostIds());
-        List<Long> userIds = readIds(row.getUserIds());
+        return roleScopeItem(row.getRoleId(), row.getDeptIds(), row.getDeptTreeIds(),
+                row.getPostIds(), row.getUserIds(), roleMap, names);
+    }
+
+    private PermissionRowPreviewView.RoleScopeItem roleScopeItem(Long roleId,
+                                                                 String deptIdsJson, String deptTreeIdsJson,
+                                                                 String postIdsJson, String userIdsJson,
+                                                                 Map<Long, SysRoleEntity> roleMap,
+                                                                 ScopeNames names) {
+        List<Long> deptIds = readIds(deptIdsJson);
+        List<Long> deptTreeIds = readIds(deptTreeIdsJson);
+        List<Long> postIds = readIds(postIdsJson);
+        List<Long> userIds = readIds(userIdsJson);
         PermissionRowPreviewView.RoleScopeItem item = new PermissionRowPreviewView.RoleScopeItem();
-        item.setRoleId(row.getRoleId());
-        SysRoleEntity role = roleMap.get(row.getRoleId());
-        item.setRoleName(role != null ? role.getRoleName() : String.valueOf(row.getRoleId()));
+        item.setRoleId(roleId);
+        SysRoleEntity role = roleMap.get(roleId);
+        item.setRoleName(role != null ? role.getRoleName() : String.valueOf(roleId));
         item.setAll(deptIds.isEmpty() && deptTreeIds.isEmpty() && postIds.isEmpty() && userIds.isEmpty());
         item.setDeptNames(deptIds.stream().map(id -> names.deptNames().getOrDefault(id, String.valueOf(id))).toList());
         item.setDeptTreeNames(deptTreeIds.stream().map(id -> names.deptNames().getOrDefault(id, String.valueOf(id))).toList());
         item.setPostNames(postIds.stream().map(id -> names.postNames().getOrDefault(id, String.valueOf(id))).toList());
         item.setUsernames(userIds.stream().map(id -> names.usernames().getOrDefault(id, String.valueOf(id))).toList());
         return item;
+    }
+
+    /**
+     * 生效预览的行范围段：按数据类出卡。坐标就是运行期那个全限定名，合并走
+     * {@link RowScopeResolver#mergeScopes} —— 预览与实际拦截同一条判定，不再各算一遍。
+     */
+    private Mono<List<PermissionRowPreviewView.DataClassItem>> buildDataClassItems(List<PermissionScopeEntity> scopes,
+                                                                                   String filterTargetClass,
+                                                                                   List<SysRoleEntity> roles) {
+        if (scopes.isEmpty()) {
+            return Mono.just(List.of());
+        }
+        String filter = filterTargetClass == null || filterTargetClass.isBlank()
+                ? null : filterTargetClass.trim();
+        Map<String, List<PermissionScopeEntity>> byClass = scopes.stream()
+                .filter(s -> s.getTargetClass() != null)
+                .filter(s -> filter == null || filter.equals(s.getTargetClass()))
+                .collect(Collectors.groupingBy(PermissionScopeEntity::getTargetClass, TreeMap::new,
+                        Collectors.toList()));
+        if (byClass.isEmpty()) {
+            return Mono.just(List.of());
+        }
+        Map<Long, SysRoleEntity> roleMap = roles.stream()
+                .collect(Collectors.toMap(SysRoleEntity::getId, Function.identity()));
+        Set<Long> deptIds = new HashSet<>();
+        Set<Long> postIds = new HashSet<>();
+        Set<Long> userIds = new HashSet<>();
+        for (PermissionScopeEntity scope : byClass.values().stream().flatMap(List::stream).toList()) {
+            deptIds.addAll(readIds(scope.getDeptIds()));
+            deptIds.addAll(readIds(scope.getDeptTreeIds()));
+            postIds.addAll(readIds(scope.getPostIds()));
+            userIds.addAll(readIds(scope.getUserIds()));
+        }
+        return loadNames(deptIds, postIds, userIds).flatMap(names ->
+                Flux.fromIterable(byClass.entrySet())
+                        .concatMap(entry -> buildDataClassItem(entry.getKey(), entry.getValue(), roleMap, names))
+                        .collectList());
+    }
+
+    private Mono<PermissionRowPreviewView.DataClassItem> buildDataClassItem(String targetClass,
+                                                                            List<PermissionScopeEntity> rows,
+                                                                            Map<Long, SysRoleEntity> roleMap,
+                                                                            ScopeNames names) {
+        PermissionRowPreviewView.DataClassItem item = new PermissionRowPreviewView.DataClassItem();
+        item.setTargetClass(targetClass);
+        Optional<ScannedClass> scanned = scanBaseline.scanned(targetClass);
+        item.setKnown(scanned.isPresent());
+        item.setSimpleName(scanned.map(ScannedClass::simpleName)
+                .orElseGet(() -> {
+                    int last = targetClass.lastIndexOf('.');
+                    return last < 0 ? targetClass : targetClass.substring(last + 1);
+                }));
+        item.setRoleScopes(rows.stream()
+                .map(row -> roleScopeItem(row.getRoleId(), row.getDeptIds(), row.getDeptTreeIds(),
+                        row.getPostIds(), row.getUserIds(), roleMap, names))
+                .toList());
+        return rowScopeResolver.mergeScopes(rows).map(result -> {
+            PermissionRowPreviewView.MergedScope merged = new PermissionRowPreviewView.MergedScope();
+            merged.setAll(result.isAll());
+            List<String> usernames = result.getVisibleUsernames() == null
+                    ? List.of()
+                    : result.getVisibleUsernames().stream().sorted().toList();
+            merged.setVisibleUsernames(usernames);
+            merged.setVisibleCount(usernames.size());
+            item.setMerged(merged);
+            return item;
+        });
     }
 
     /**
@@ -278,6 +385,10 @@ public class PermissionRowQueryService {
             postIds.addAll(readIds(row.getPostIds()));
             userIds.addAll(readIds(row.getUserIds()));
         }
+        return loadNames(deptIds, postIds, userIds);
+    }
+
+    private Mono<ScopeNames> loadNames(Set<Long> deptIds, Set<Long> postIds, Set<Long> userIds) {
         Mono<Map<Long, String>> deptNames = Flux.fromIterable(deptIds)
                 .flatMap(id -> r2dbcEntityTemplate.select(SysDeptEntity.class)
                         .matching(Query.query(Criteria.where("id").is(id))).one())
