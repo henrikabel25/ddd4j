@@ -10,6 +10,7 @@ import com.ddd4j.domain.permissionColumn.PermissionColumnRuleBasicInfo;
 import com.ddd4j.domain.user.exception.UserNotFoundException;
 import com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper;
 import com.ddd4j.infrastructure.persistence.entity.PermissionColumnRuleEntity;
+import com.ddd4j.infrastructure.persistence.entity.SysDeptEntity;
 import com.ddd4j.infrastructure.persistence.entity.SysMenuEntity;
 import com.ddd4j.infrastructure.persistence.entity.SysRoleEntity;
 import com.ddd4j.infrastructure.persistence.entity.SysUserEntity;
@@ -49,8 +50,8 @@ import java.util.stream.Collectors;
  *
  * <h2>规则来源</h2>
  * 取 {@code permission_column} 里 {@code menu_id = 页面 id} 的规则行（DDL D2 后菜单坐标即页面），
- * 按 {@code entity_group} 分桶，再与用户主体匹配（匹配口径 D13 不变：角色交集 / 直属 dept 精确相等 /
- * 岗位交集 / 用户 id，<b>行内四列"或"</b>），命中规则的 {@code field_rules} <b>取并集</b>（V5/V7）。
+ * 按 {@code entity_group} 分桶，再与用户主体匹配（匹配口径见 {@link #matches}：角色交集 / 直属 dept 精确相等 /
+ * 部门以及以下按祖先链 / 岗位交集 / 用户 id，<b>行内五列"或"</b>），命中规则的 {@code field_rules} <b>取并集</b>（V5/V7）。
  *
  * <h2>判定表</h2>
  * <ul>
@@ -127,20 +128,33 @@ public class ColumnScopeResolver {
     private final MenuScopeValidator menuScopeValidator;
 
     /**
-     * 授权主体快照：用户 id/用户名 + 全部角色（id 与 code）+ 直属部门 id + 任职岗位 id + 是否 ADMIN。
+     * 授权主体快照：用户 id/用户名 + 全部角色（id 与 code）+ 直属部门 id + <b>部门祖先链</b>（含直属部门自己）
+     * + 任职岗位 id + 是否 ADMIN。
+     * <p>{@code deptAncestorIds} 只为「部门以及以下」这一维服务（D25）：规则里 {@code dept_tree_ids} 存的是
+     * <b>父部门</b>，"这个父部门管不管得到这个人" 等价于 "这个人直属部门的祖先链里有没有这个父部门" ——
+     * 沿祖先上溯比沿子部门下展开便宜，且成本与部门总数无关。
      */
     public record UserSubjects(Long userId, String username, List<Long> roleIds, List<String> roleCodes,
-                               Long deptId, List<Long> postIds, boolean admin) {
+                               Long deptId, List<Long> deptAncestorIds, List<Long> postIds, boolean admin) {
+
+        /** 直属部门及其全部祖先部门 id（含自身）；没有部门时为空。 */
+        public List<Long> deptAncestorIds() {
+            return deptAncestorIds == null ? List.of() : deptAncestorIds;
+        }
     }
 
     /**
-     * 解析后的规则行：四个主体列与 field_rules 均已从 JSON 列解析为集合。
+     * 解析后的规则行：五个主体列（角色 / 部门 / 部门以及以下 / 岗位 / 人员）与 field_rules 均已从 JSON 列解析为集合。
      * <p>{@code menuId} 的语义随 D1 变为<b>页面</b>菜单 id（menu_type=2）；实体组不在本记录里，
      * 由 {@link PermissionColumnRuleEntity#getEntityGroup()} 在分桶时读取（保持本 record 签名不变，批 4 零改动）。
      */
     public record ParsedRule(Long id, Long menuId, List<Long> roleIds, List<Long> deptIds,
-                             List<Long> postIds, List<Long> userIds,
+                             List<Long> deptTreeIds, List<Long> postIds, List<Long> userIds,
                              List<FieldRule> fieldRules) {
+
+        public List<Long> deptTreeIds() {
+            return deptTreeIds == null ? List.of() : deptTreeIds;
+        }
     }
 
     /**
@@ -201,7 +215,7 @@ public class ColumnScopeResolver {
     }
 
     /**
-     * 加载授权主体快照：用户（直属部门）+ 全部有效角色 + 任职岗位；ADMIN 角色标记豁免。
+     * 加载授权主体快照：用户（直属部门 + 部门祖先链）+ 全部有效角色 + 任职岗位；ADMIN 角色标记豁免。
      */
     public Mono<UserSubjects> loadSubjects(Long userId) {
         Mono<SysUserEntity> userMono = r2dbcEntityTemplate.select(SysUserEntity.class)
@@ -223,17 +237,40 @@ public class ColumnScopeResolver {
                 .map(SysUserPostEntity::getPostId)
                 .distinct()
                 .collectList();
-        return Mono.zip(userMono, rolesMono, postIdsMono)
+        Mono<Map<Long, Long>> deptParentMono = r2dbcEntityTemplate.select(SysDeptEntity.class)
+                .matching(Query.query(Criteria.where("deleteStatus").is(false)))
+                .all()
+                .collectMap(SysDeptEntity::getId, dept -> dept.getParentId() == null ? 0L : dept.getParentId());
+        return Mono.zip(userMono, rolesMono, postIdsMono, deptParentMono)
                 .map(tuple -> {
                     List<String> roleCodes = tuple.getT2().stream().map(SysRoleEntity::getRoleCode).toList();
                     List<Long> roleIds = tuple.getT2().stream().map(SysRoleEntity::getId).toList();
-                    return new UserSubjects(userId, tuple.getT1().getUsername(), roleIds, roleCodes,
-                            tuple.getT1().getDeptId(), tuple.getT3(), roleCodes.contains(ADMIN_ROLE_CODE));
+                    Long deptId = tuple.getT1().getDeptId();
+                    return new UserSubjects(userId, tuple.getT1().getUsername(), roleIds, roleCodes, deptId,
+                            deptAncestorChain(deptId, tuple.getT4()), tuple.getT3(),
+                            roleCodes.contains(ADMIN_ROLE_CODE));
                 });
     }
 
     /**
-     * 主体匹配：规则行内四列"或"关系，任一维度命中即匹配（D13 口径不变：部门精确相等不递归、岗位不展开子岗位）。
+     * 部门祖先链（含自身）：从直属部门沿 {@code parent_id} 上溯到根。{@code sys_dept} 没有 tree_path，
+     * 只能在内存里跳；{@code !chain.contains(cursor)} 是防脏数据里父级成环（自指或互指）导致死循环。
+     */
+    private static List<Long> deptAncestorChain(Long deptId, Map<Long, Long> parentByDeptId) {
+        List<Long> chain = new ArrayList<>();
+        Long cursor = deptId;
+        while (cursor != null && cursor != 0L && !chain.contains(cursor)) {
+            chain.add(cursor);
+            cursor = parentByDeptId.get(cursor);
+        }
+        return chain;
+    }
+
+    /**
+     * 主体匹配：规则行内五列"或"关系，任一维度命中即匹配。
+     * <p>部门两维口径不同（D13 + D25）：{@code dept_ids}「部门」= 与用户<b>直属部门精确相等</b>，不递归；
+     * {@code dept_tree_ids}「部门以及以下」= 命中用户直属部门的<b>祖先链（含自身）</b>即为命中，因此配父部门
+     * 就能盖到子部门的人。岗位仍不展开子岗位。
      */
     public boolean matches(ParsedRule rule, UserSubjects subjects) {
         if (rule == null || subjects == null) {
@@ -243,6 +280,9 @@ public class ColumnScopeResolver {
             return true;
         }
         if (subjects.deptId() != null && rule.deptIds().contains(subjects.deptId())) {
+            return true;
+        }
+        if (!Collections.disjoint(rule.deptTreeIds(), subjects.deptAncestorIds())) {
             return true;
         }
         if (!Collections.disjoint(rule.postIds(), subjects.postIds())) {
@@ -276,7 +316,8 @@ public class ColumnScopeResolver {
      */
     public ParsedRule parseRule(PermissionColumnRuleEntity entity) {
         return new ParsedRule(entity.getId(), entity.getMenuId(), parseIds(entity.getRoleIds()),
-                parseIds(entity.getDeptIds()), parseIds(entity.getPostIds()), parseIds(entity.getUserIds()),
+                parseIds(entity.getDeptIds()), parseIds(entity.getDeptTreeIds()),
+                parseIds(entity.getPostIds()), parseIds(entity.getUserIds()),
                 parseFieldRules(entity.getFieldRules()));
     }
 
@@ -521,9 +562,8 @@ public class ColumnScopeResolver {
 
     /**
      * 取该类在指定动作（READ / CREATE / UPDATE）上的规则行，命中主体的那些把 {@code excluded_fields} 取并集。
-     * <p><b>命中口径与 D13 一致</b>：行内主体各列"或"关系——角色交集 / 直属部门精确相等 / 岗位交集 / 用户 id 相等。
-     * 第五主体 {@code dept_tree_ids}（"该部门及其以下"）<b>本序号不参与匹配</b>：递归展开是序号 11（F6）的活，
-     * 现在只按"空"处理，即只配了 dept_tree_ids 的规则行在列侧读路径上暂时不生效（已记进 05-进度）。
+     * <p><b>命中口径见 {@link #matches}</b>：行内主体各列"或"关系——角色交集 / 直属部门精确相等 /
+     * 部门以及以下按用户直属部门的祖先链（D25，配父部门即盖到子部门的人）/ 岗位交集 / 用户 id 相等。
      * <p>无命中 / 命中但黑名单为空 = 不屏蔽任何字段（D20：黑名单语义下"没命中"和"命中但没叉字段"是同一件事）。
      */
     private Mono<List<String>> loadExclusions(UserSubjects subjects, String className, ColumnRuleAction action) {
@@ -541,10 +581,18 @@ public class ColumnScopeResolver {
 
     /**
      * 主体匹配沿用 {@link #matches(ParsedRule, UserSubjects)} 同一份判法（角色交集 / 直属部门精确相等 /
-     * 岗位交集 / 用户 id，行内各列"或"），不分叉出第二套。
+     * 部门以及以下按祖先链 / 岗位交集 / 用户 id，行内各列"或"），不分叉出第二套。
      */
     private boolean matchesSubjects(ParsedRule rule, UserSubjects subjects) {
         return matches(rule, subjects);
+    }
+
+    /**
+     * 生效预览用：把某条规则行的黑名单字段名取出来（与运行期 {@link #loadExclusions} 用同一个解析函数，
+     * 预览因此不可能报出运行期不存在的屏蔽列）。
+     */
+    public List<String> excludedFieldNames(PermissionColumnRuleEntity entity) {
+        return entity == null ? List.of() : parseFieldNames(entity.getExcludedFields());
     }
 
     private List<String> parseFieldNames(String json) {
