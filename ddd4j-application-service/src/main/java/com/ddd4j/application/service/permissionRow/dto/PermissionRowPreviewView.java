@@ -110,7 +110,7 @@ public class PermissionRowPreviewView implements Serializable {
         private String roleName;
 
         /**
-         * 四个维度全空 = 全部数据（默认）。
+         * All five dimensions empty means every row is visible.
          */
         private Boolean all;
 
@@ -121,6 +121,8 @@ public class PermissionRowPreviewView implements Serializable {
         private List<String> postNames;
 
         private List<String> usernames;
+
+        private List<String> roleNames;
     }
 
     @Data

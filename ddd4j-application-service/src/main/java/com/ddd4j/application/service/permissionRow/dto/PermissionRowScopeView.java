@@ -6,7 +6,7 @@ import java.io.Serializable;
 import java.util.List;
 
 /**
- * 单个授权行的四维度范围（控制台读模型）。
+ * Scope dimensions of one grant, read model for the console.
  */
 @Data
 public class PermissionRowScopeView implements Serializable {
@@ -18,4 +18,6 @@ public class PermissionRowScopeView implements Serializable {
     private List<Long> postIds;
 
     private List<Long> userIds;
+
+    private List<Long> roleIds;
 }

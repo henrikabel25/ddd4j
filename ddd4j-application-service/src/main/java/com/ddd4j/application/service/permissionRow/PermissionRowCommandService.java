@@ -147,7 +147,8 @@ public class PermissionRowCommandService {
             }
             if (desiredScopes.put(targetClass, scope) != null
                     || hasDuplicateId(scope.getDeptIds()) || hasDuplicateId(scope.getDeptTreeIds())
-                    || hasDuplicateId(scope.getPostIds()) || hasDuplicateId(scope.getUserIds())) {
+                    || hasDuplicateId(scope.getPostIds()) || hasDuplicateId(scope.getUserIds())
+                    || hasDuplicateId(scope.getRoleIds())) {
                 return Mono.error(new PermissionRowScopeDuplicateException());
             }
         }
@@ -253,16 +254,19 @@ public class PermissionRowCommandService {
             String deptTreeIds = writeIds(item.getDeptTreeIds());
             String postIds = writeIds(item.getPostIds());
             String userIds = writeIds(item.getUserIds());
+            String roleIds = writeIds(item.getRoleIds());
             if (!created && Objects.equals(entity.getDeptIds(), deptIds)
                     && Objects.equals(entity.getDeptTreeIds(), deptTreeIds)
                     && Objects.equals(entity.getPostIds(), postIds)
-                    && Objects.equals(entity.getUserIds(), userIds)) {
+                    && Objects.equals(entity.getUserIds(), userIds)
+                    && Objects.equals(entity.getRoleIds(), roleIds)) {
                 continue;
             }
             entity.setDeptIds(deptIds);
             entity.setDeptTreeIds(deptTreeIds);
             entity.setPostIds(postIds);
             entity.setUserIds(userIds);
+            entity.setRoleIds(roleIds);
             ops.add(permissionScopeRepository.save(entity));
         }
 

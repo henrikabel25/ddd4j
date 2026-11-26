@@ -12,6 +12,7 @@ import com.ddd4j.infrastructure.persistence.entity.PermissionScopeEntity;
 import com.ddd4j.infrastructure.persistence.entity.SysDeptEntity;
 import com.ddd4j.infrastructure.persistence.entity.SysUserEntity;
 import com.ddd4j.infrastructure.persistence.entity.SysUserPostEntity;
+import com.ddd4j.infrastructure.persistence.entity.SysUserRoleEntity;
 import com.ddd4j.infrastructure.persistence.r2dbc.PermissionRowRepository;
 import com.ddd4j.infrastructure.persistence.r2dbc.PermissionScopeRepository;
 import com.ddd4j.infrastructure.persistence.r2dbc.SysRoleRepository;
@@ -147,20 +148,24 @@ public class RowScopeResolver {
         Set<Long> deptTreeIds = new HashSet<>();
         Set<Long> postIds = new HashSet<>();
         Set<Long> userIds = new HashSet<>();
+        Set<Long> roleIds = new HashSet<>();
         for (PermissionScopeEntity scope : scopes) {
             List<Long> rowDeptIds = parseIds(scope.getDeptIds());
             List<Long> rowDeptTreeIds = parseIds(scope.getDeptTreeIds());
             List<Long> rowPostIds = parseIds(scope.getPostIds());
             List<Long> rowUserIds = parseIds(scope.getUserIds());
-            if (rowDeptIds.isEmpty() && rowDeptTreeIds.isEmpty() && rowPostIds.isEmpty() && rowUserIds.isEmpty()) {
+            List<Long> rowRoleIds = parseIds(scope.getRoleIds());
+            if (rowDeptIds.isEmpty() && rowDeptTreeIds.isEmpty() && rowPostIds.isEmpty()
+                    && rowUserIds.isEmpty() && rowRoleIds.isEmpty()) {
                 return Mono.just(RowScopeResult.all());
             }
             deptIds.addAll(rowDeptIds);
             deptTreeIds.addAll(rowDeptTreeIds);
             postIds.addAll(rowPostIds);
             userIds.addAll(rowUserIds);
+            roleIds.addAll(rowRoleIds);
         }
-        return expandToUsernames(deptIds, deptTreeIds, postIds, userIds)
+        return expandToUsernames(deptIds, deptTreeIds, postIds, userIds, roleIds)
                 .map(RowScopeResult::of);
     }
 
@@ -189,17 +194,17 @@ public class RowScopeResolver {
             postIds.addAll(rowPostIds);
             userIds.addAll(rowUserIds);
         }
-        return expandToUsernames(deptIds, deptTreeIds, postIds, userIds)
+        return expandToUsernames(deptIds, deptTreeIds, postIds, userIds, Set.of())
                 .map(RowScopeResult::of);
     }
 
     /**
-     * 四维度目标集合并集展开为可见用户名集合。
-     * deptIds→这些部门的用户；deptTreeIds→这些部门及递归子部门的用户；
-     * postIds→任职这些岗位的用户（不含子岗位）；userIds→直接指定。
+     * Expand the five dimensions into the union of visible usernames.
+     * Roles resolve through sys_user_role, posts through sys_user_post.
      */
     public Mono<Set<String>> expandToUsernames(Collection<Long> deptIds, Collection<Long> deptTreeIds,
-                                               Collection<Long> postIds, Collection<Long> userIds) {
+                                               Collection<Long> postIds, Collection<Long> userIds,
+                                               Collection<Long> roleIds) {
         Set<Long> effectiveDeptIds = new HashSet<>(deptIds == null ? Set.of() : deptIds);
         Mono<Set<Long>> deptIdsMono = (deptTreeIds == null || deptTreeIds.isEmpty())
                 ? Mono.just(effectiveDeptIds)
@@ -214,11 +219,14 @@ public class RowScopeResolver {
         Mono<Set<String>> postUsernames = findUserIdsByPostIds(postIds == null ? Set.of() : postIds)
                 .flatMap(this::findUsernamesByIds);
         Mono<Set<String>> directUsernames = findUsernamesByIds(userIds == null ? Set.of() : userIds);
-        return Mono.zip(deptUsernames, postUsernames, directUsernames)
+        Mono<Set<String>> roleUsernames = findUserIdsByRoleIds(roleIds == null ? Set.of() : roleIds)
+                .flatMap(this::findUsernamesByIds);
+        return Mono.zip(deptUsernames, postUsernames, directUsernames, roleUsernames)
                 .map(tuple -> {
                     Set<String> union = new HashSet<>(tuple.getT1());
                     union.addAll(tuple.getT2());
                     union.addAll(tuple.getT3());
+                    union.addAll(tuple.getT4());
                     return union;
                 });
     }
@@ -258,6 +266,18 @@ public class RowScopeResolver {
                         .matching(Query.query(Criteria.where("postId").is(postId).and("deleteStatus").is(false)))
                         .all())
                 .map(SysUserPostEntity::getUserId)
+                .collect(Collectors.toSet());
+    }
+
+    private Mono<Set<Long>> findUserIdsByRoleIds(Collection<Long> roleIds) {
+        if (roleIds.isEmpty()) {
+            return Mono.just(Collections.emptySet());
+        }
+        return Flux.fromIterable(roleIds)
+                .flatMap(roleId -> r2dbcEntityTemplate.select(SysUserRoleEntity.class)
+                        .matching(Query.query(Criteria.where("roleId").is(roleId).and("deleteStatus").is(false)))
+                        .all())
+                .map(SysUserRoleEntity::getUserId)
                 .collect(Collectors.toSet());
     }
 

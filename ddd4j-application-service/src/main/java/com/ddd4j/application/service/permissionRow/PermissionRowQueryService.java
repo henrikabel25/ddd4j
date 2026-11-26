@@ -91,12 +91,12 @@ public class PermissionRowQueryService {
             Map<Long, PermissionRowScopeView> map = new HashMap<>();
             for (PermissionRowEntity row : tuple.getT2()) {
                 map.put(row.getMenuId(), toScopeView(row.getDeptIds(), row.getDeptTreeIds(),
-                        row.getPostIds(), row.getUserIds()));
+                        row.getPostIds(), row.getUserIds(), null));
             }
             Map<String, PermissionRowScopeView> classScopes = new HashMap<>();
             for (PermissionScopeEntity row : tuple.getT3()) {
                 classScopes.put(row.getTargetClass(), toScopeView(row.getDeptIds(), row.getDeptTreeIds(),
-                        row.getPostIds(), row.getUserIds()));
+                        row.getPostIds(), row.getUserIds(), row.getRoleIds()));
             }
             GrantConsoleView view = new GrantConsoleView();
             view.setMenuTree(tuple.getT1());
@@ -150,12 +150,14 @@ public class PermissionRowQueryService {
         return option;
     }
 
-    private PermissionRowScopeView toScopeView(String deptIds, String deptTreeIds, String postIds, String userIds) {
+    private PermissionRowScopeView toScopeView(String deptIds, String deptTreeIds, String postIds, String userIds,
+                                               String roleIds) {
         PermissionRowScopeView scope = new PermissionRowScopeView();
         scope.setDeptIds(readIds(deptIds));
         scope.setDeptTreeIds(readIds(deptTreeIds));
         scope.setPostIds(readIds(postIds));
         scope.setUserIds(readIds(userIds));
+        scope.setRoleIds(readIds(roleIds));
         return scope;
     }
 
@@ -324,27 +326,31 @@ public class PermissionRowQueryService {
                                                                Map<Long, SysRoleEntity> roleMap,
                                                                ScopeNames names) {
         return roleScopeItem(row.getRoleId(), row.getDeptIds(), row.getDeptTreeIds(),
-                row.getPostIds(), row.getUserIds(), roleMap, names);
+                row.getPostIds(), row.getUserIds(), null, roleMap, names);
     }
 
     private PermissionRowPreviewView.RoleScopeItem roleScopeItem(Long roleId,
                                                                  String deptIdsJson, String deptTreeIdsJson,
                                                                  String postIdsJson, String userIdsJson,
+                                                                 String roleIdsJson,
                                                                  Map<Long, SysRoleEntity> roleMap,
                                                                  ScopeNames names) {
         List<Long> deptIds = readIds(deptIdsJson);
         List<Long> deptTreeIds = readIds(deptTreeIdsJson);
         List<Long> postIds = readIds(postIdsJson);
         List<Long> userIds = readIds(userIdsJson);
+        List<Long> roleIds = readIds(roleIdsJson);
         PermissionRowPreviewView.RoleScopeItem item = new PermissionRowPreviewView.RoleScopeItem();
         item.setRoleId(roleId);
         SysRoleEntity role = roleMap.get(roleId);
         item.setRoleName(role != null ? role.getRoleName() : String.valueOf(roleId));
-        item.setAll(deptIds.isEmpty() && deptTreeIds.isEmpty() && postIds.isEmpty() && userIds.isEmpty());
+        item.setAll(deptIds.isEmpty() && deptTreeIds.isEmpty() && postIds.isEmpty() && userIds.isEmpty()
+                && roleIds.isEmpty());
         item.setDeptNames(deptIds.stream().map(id -> names.deptNames().getOrDefault(id, String.valueOf(id))).toList());
         item.setDeptTreeNames(deptTreeIds.stream().map(id -> names.deptNames().getOrDefault(id, String.valueOf(id))).toList());
         item.setPostNames(postIds.stream().map(id -> names.postNames().getOrDefault(id, String.valueOf(id))).toList());
         item.setUsernames(userIds.stream().map(id -> names.usernames().getOrDefault(id, String.valueOf(id))).toList());
+        item.setRoleNames(roleIds.stream().map(id -> names.roleNames().getOrDefault(id, String.valueOf(id))).toList());
         return item;
     }
 
@@ -373,13 +379,15 @@ public class PermissionRowQueryService {
         Set<Long> deptIds = new HashSet<>();
         Set<Long> postIds = new HashSet<>();
         Set<Long> userIds = new HashSet<>();
+        Set<Long> scopeRoleIds = new HashSet<>();
         for (PermissionScopeEntity scope : byClass.values().stream().flatMap(List::stream).toList()) {
             deptIds.addAll(readIds(scope.getDeptIds()));
             deptIds.addAll(readIds(scope.getDeptTreeIds()));
             postIds.addAll(readIds(scope.getPostIds()));
             userIds.addAll(readIds(scope.getUserIds()));
+            scopeRoleIds.addAll(readIds(scope.getRoleIds()));
         }
-        return loadNames(deptIds, postIds, userIds).flatMap(names ->
+        return loadNames(deptIds, postIds, userIds, scopeRoleIds).flatMap(names ->
                 Flux.fromIterable(byClass.entrySet())
                         .concatMap(entry -> buildDataClassItem(entry.getKey(), entry.getValue(), roleMap, names))
                         .collectList());
@@ -400,7 +408,7 @@ public class PermissionRowQueryService {
                 }));
         item.setRoleScopes(rows.stream()
                 .map(row -> roleScopeItem(row.getRoleId(), row.getDeptIds(), row.getDeptTreeIds(),
-                        row.getPostIds(), row.getUserIds(), roleMap, names))
+                        row.getPostIds(), row.getUserIds(), row.getRoleIds(), roleMap, names))
                 .toList());
         return rowScopeResolver.mergeScopes(rows).map(result -> {
             PermissionRowPreviewView.MergedScope merged = new PermissionRowPreviewView.MergedScope();
@@ -428,10 +436,10 @@ public class PermissionRowQueryService {
             postIds.addAll(readIds(row.getPostIds()));
             userIds.addAll(readIds(row.getUserIds()));
         }
-        return loadNames(deptIds, postIds, userIds);
+        return loadNames(deptIds, postIds, userIds, Set.of());
     }
 
-    private Mono<ScopeNames> loadNames(Set<Long> deptIds, Set<Long> postIds, Set<Long> userIds) {
+    private Mono<ScopeNames> loadNames(Set<Long> deptIds, Set<Long> postIds, Set<Long> userIds, Set<Long> roleIds) {
         Mono<Map<Long, String>> deptNames = Flux.fromIterable(deptIds)
                 .flatMap(id -> r2dbcEntityTemplate.select(SysDeptEntity.class)
                         .matching(Query.query(Criteria.where("id").is(id))).one())
@@ -444,11 +452,16 @@ public class PermissionRowQueryService {
                 .flatMap(id -> r2dbcEntityTemplate.select(SysUserEntity.class)
                         .matching(Query.query(Criteria.where("id").is(id))).one())
                 .collectMap(SysUserEntity::getId, SysUserEntity::getUsername);
-        return Mono.zip(deptNames, postNames, usernames)
-                .map(tuple -> new ScopeNames(tuple.getT1(), tuple.getT2(), tuple.getT3()));
+        Mono<Map<Long, String>> roleNames = Flux.fromIterable(roleIds)
+                .flatMap(id -> r2dbcEntityTemplate.select(SysRoleEntity.class)
+                        .matching(Query.query(Criteria.where("id").is(id))).one())
+                .collectMap(SysRoleEntity::getId, SysRoleEntity::getRoleName);
+        return Mono.zip(deptNames, postNames, usernames, roleNames)
+                .map(tuple -> new ScopeNames(tuple.getT1(), tuple.getT2(), tuple.getT3(), tuple.getT4()));
     }
 
-    private record ScopeNames(Map<Long, String> deptNames, Map<Long, String> postNames, Map<Long, String> usernames) {
+    private record ScopeNames(Map<Long, String> deptNames, Map<Long, String> postNames, Map<Long, String> usernames,
+                              Map<Long, String> roleNames) {
     }
 
 
