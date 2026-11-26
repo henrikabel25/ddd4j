@@ -2,20 +2,20 @@ package com.ddd4j.application.service.permissionColumn.dto;
 
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
-import lombok.AllArgsConstructor;
 import lombok.Data;
-import lombok.NoArgsConstructor;
 
 import java.io.Serializable;
 import java.util.List;
 
 /**
- * 列权限生效预览读模型（<b>D16 逐实体组</b>）：用户 + 每个已配规则的 <b>(页面, 实体组)</b> 一张卡，
- * 卡内是命中规则明细（主体已翻译为名称）与<b>经运行期全链路</b>（ADMIN 短路→页面坐标→缓存→api 定位组→并集）
- * 解析出的合并结果。admin/exempt=true 表示该用户拥有 ADMIN 角色，运行时豁免始终全字段（V14）。
- * <p>随坐标收敛删除的字段：{@code permission}、{@code api}（单按钮口径）、{@code fallbackFromMenuId}
- * （create→update 兄弟兜底，D8 已废除）；新增 {@code entityGroup}、{@code ownEndpoints}、{@code orphan}。
- * {@code menuId}/{@code menuName} 字段名保留，语义改为<b>页面</b>节点 id/名称（D1）。
+ * 列权限生效预览读模型（<b>序号 13 起坐标 = (数据类, 动作)</b>）：一个用户 + 规则行里出现过的每个
+ * <b>{@code (targetClass, action)}</b> 一张卡，卡内是命中该用户的规则明细（主体 id 已翻译为名称）与这些规则
+ * 黑名单字段的<b>并集</b>——即该用户在这个数据类、这个动作上真正看不到的列。
+ * <p>随坐标收敛删除的字段：{@code menuId}/{@code menuName}、{@code entityGroup}、{@code ownEndpoints}、
+ * {@code orphan}、{@code mergedAll}/{@code mergedFields}、{@code permission}、{@code api}。
+ * 其中 {@code mergedAll} 是旧白名单语义的产物：黑名单下"未命中"与"命中但一个叉都没打"都是
+ * {@code mergedExcluded} 空数组，不需要第二个标志位（D20）。
+ * <p>{@code exempt=true} 表示该用户拥有 ADMIN 角色，运行期短路不剔列（D9）。
  */
 @Data
 public class PermissionColumnPreviewView implements Serializable {
@@ -46,57 +46,36 @@ public class PermissionColumnPreviewView implements Serializable {
     }
 
     /**
-     * 一张 (页面, 实体组) 卡片。
+     * 一张 {@code (数据类, 动作)} 卡片。
      */
     @Data
     public static class Item implements Serializable {
 
         /**
-         * 页面菜单 id（menu_type=2；字段名沿用，语义已由按钮改为页面，D1）。
+         * 数据类全限定名（坐标第一段）。
          */
-        @JsonSerialize(using = ToStringSerializer.class)
-        private Long menuId;
+        private String targetClass;
 
         /**
-         * 页面名称（{@code sys_menu.name}）；页面已删除时为 {@code ""}。
+         * 动作（坐标第二段）：{@code READ} / {@code CREATE} / {@code UPDATE}。
          */
-        private String menuName;
+        private String action;
 
         /**
-         * 实体组名（权限码前两段，D18）；{@code entity_group} 空白/畸形的历史行归到 {@code ""} 桶。
-         */
-        private String entityGroup;
-
-        /**
-         * 该 (页面,组) 本页登记的接口面（D5，升序）：只有这些接口参与剔列，
-         * 其余被本页调用的跨页接口自动豁免（共享接口豁免文案由前端按本字段渲染，服务端不给文案）。
-         */
-        private List<String> ownEndpoints;
-
-        /**
-         * 孤儿组标记（D3）：true = 该 (页面,组) <b>运行期不生效</b>（fail-open 不剔列），与
-         * {@code ColumnScopeResolver.buildPageCache} 的忽略条件同一口径：组名已不在本页"有已登记接口"的派生组集合内，
-         * 或该组一个接口都没登记（{@code ownEndpoints} 为空）。配置台据此标注"该组已无接口，请重新配置"。
-         */
-        private Boolean orphan;
-
-        /**
-         * true = 该用户为 ADMIN，运行时豁免（mergedAll 恒为 true）。
+         * true = 该用户为 ADMIN，运行期豁免不剔列（因此 {@code hits} 为空、{@code mergedExcluded} 为空数组）。
          */
         private Boolean exempt;
 
         /**
-         * 该 (页面,组) 下用户命中的规则明细（reasons 为主体命中原因，已翻译为名称）。
+         * 该坐标下命中该用户的规则明细（reasons 为主体命中原因，已翻译为名称）。
          */
         private List<Hit> hits;
 
         /**
-         * 运行期全链路解析结果：true = 全部可见（无规则/未命中/orphan/ADMIN，fail-open）；
-         * false = 按 mergedFields 白名单可见（可为空数组，V4/V9）。
+         * 命中规则 {@code excluded_fields} 的并集 = 该用户在这个动作上真正看不到的列（字段名升序）。
+         * 空数组 = 不屏蔽任何列（无规则命中 / ADMIN 豁免，两者在黑名单语义下同一件事）。
          */
-        private Boolean mergedAll;
-
-        private List<FieldItem> mergedFields;
+        private List<String> mergedExcluded;
     }
 
     @Data
@@ -107,16 +86,9 @@ public class PermissionColumnPreviewView implements Serializable {
 
         private List<String> reasons;
 
-        private List<FieldItem> fieldRules;
-    }
-
-    @Data
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class FieldItem implements Serializable {
-
-        private String key;
-
-        private String label;
+        /**
+         * 这条规则屏蔽的列名（黑名单，非白名单；字段名升序）。
+         */
+        private List<String> excludedFields;
     }
 }

@@ -2,9 +2,9 @@ package com.ddd4j.application.service.permissionColumn;
 
 import com.ddd4j.application.service.permissionColumn.dto.PermissionColumnPreviewQuery;
 import com.ddd4j.application.service.permissionColumn.dto.PermissionColumnPreviewView;
+import com.ddd4j.domain.permissionColumn.ColumnRuleAction;
 import com.ddd4j.infrastructure.persistence.entity.PermissionColumnRuleEntity;
 import com.ddd4j.infrastructure.persistence.entity.SysDeptEntity;
-import com.ddd4j.infrastructure.persistence.entity.SysMenuEntity;
 import com.ddd4j.infrastructure.persistence.entity.SysPostEntity;
 import com.ddd4j.infrastructure.persistence.entity.SysRoleEntity;
 import com.ddd4j.infrastructure.persistence.entity.SysUserEntity;
@@ -19,43 +19,41 @@ import reactor.core.publisher.Mono;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 /**
- * 列权限生效预览（Permission 上下文 OHS，子域 11，<b>D16 逐实体组</b>）。
+ * 列权限生效预览（Permission 上下文 OHS，子域 11，<b>序号 13 起坐标 = (数据类, 动作)</b>）。
  *
- * <h2>坐标 = 页面 × 实体组</h2>
- * 一次预览输出该用户<b>配了规则的页面</b>里每个实体组各一张卡（传 {@code menuId} 则只看该页）：
- * 每组给出命中规则（主体命中原因已翻译为名称）+ 并集可见字段 + 该组本页接口面 {@code ownEndpoints} + 孤儿组标记。
- * 卡片的组全集 = 该页派生组 ∪ 该页规则行里的组，与 {@code ruleConsole} 同一份坐标面；因此<b>没配规则的派生组也会出一张卡</b>
- * （{@code hits} 空、{@code mergedAll=true}），直观呈现 D9"该组没配规则 = 全可见"，配置台据此对照而非猜测。
+ * <h2>一张卡 = 一个 (targetClass, action)</h2>
+ * 卡全集 = 规则行里出现过的 (数据类, 动作) 组合（{@code READ / CREATE / UPDATE} 三值之外的历史 action 值不出卡），
+ * 传 {@code targetClass} 只看该类。每张卡给：命中该用户的规则明细（主体 id 已翻译成名称）+ 这些规则
+ * {@code excluded_fields} 的并集 = 该用户在这个动作上真正看不到的列。
  *
- * <h2>与运行期同一套组口径（本类存在的意义）</h2>
- * 并集结果<b>不自己算</b>：每张卡取该组一条已登记 api，调
- * {@link ColumnScopeResolver#resolve(ColumnScopeResolver.UserSubjects, Long, String)} ——
- * 即 ADMIN 短路 → 页面坐标（必要时 D7 反查）→ {@code col:scope} 页面级缓存 → {@code apiGroupIndex} 定位组 →
- * {@code byGroup} 取结果这条<b>运行期原链路</b>。于是"预览说剔哪些列"与"接口真返回哪些列"必然一致，
- * 不留第二套口径。该组在本页没有登记 api（孤儿组/接口被删）时运行期定位不到组 → 预览按同一口径给
- * {@code mergedAll=true}（fail-open，D9）并标 {@code orphan=true}（"该组已无接口，请重新配置"）。
+ * <h2>与运行期同一套判定（本类存在的意义）</h2>
+ * 判定 primitives 一律取 {@link ColumnScopeResolver}，不在本类重写：
+ * 「这条规则命不命中该用户」用 {@link ColumnScopeResolver#matches}（与运行期 {@code matchesSubjects} 同一个方法），
+ * 「规则屏蔽了哪些列」用 {@link ColumnScopeResolver#excludedFieldNames}（与运行期 {@code loadExclusions}
+ * 同一个 JSON 解析函数）。本类只做<b>并集</b>这一步（{@code LinkedHashSet} 收口 + 排序），
+ * 而并集本身就是运行期 {@code loadExclusions} 的收口动作，两侧不会分叉出第二种结果。
  *
- * <h2>已删除的旧按钮口径（D8/D16）</h2>
- * 原 {@code endsWith(":create")} / {@code endsWith(":update")} 的展示判定、create→update 兄弟兜底卡片
- * （{@code fallbackFromMenuId}）、"逐按钮一张卡"全部移除：同一实体的 index/create/update/recycle 按钮按权限码
- * 前两段落在<b>同一个组</b>，一份白名单，卡片按组给，不再靠后缀猜按钮。
+ * <h2>ADMIN 豁免</h2>
+ * {@code admin=true} 的用户运行期不剔列（D9 短路），故卡片 {@code exempt=true} 且 {@code mergedExcluded} 为空数组
+ * —— 预览因此不会显示"管理员看不到某列"这种运行期不存在的结论。
  *
- * <h2>异常口径</h2>
- * {@code resolve(UserSubjects, Long, String)} 内部已 {@code onErrorResume} 兜 ALL（批 3 起两条入口都有），
- * 预览路径<b>不会</b>向上抛解析异常；解析失败在预览里表现为"该组全部可见"，故 {@code orphan} 与
- * {@code ownEndpoints} 是判断"为什么没剔列"的唯一线索。
+ * <h2>黑名单语义下没有 mergedAll 概念</h2>
+ * 旧白名单坐标里"该组没配规则 = 全可见"要靠 {@code mergedAll=true} 表达；黑名单下"没命中"与"命中但一个叉都没打"
+ * 都是"不屏蔽任何列"，因此 {@code mergedExcluded} 空数组就足矣（D20）。
+ *
+ * <h2>第五主体「部门以及以下」按祖先链命中（D25）</h2>
+ * {@code dept_tree_ids} 存的是<b>父部门</b>：判定同样走 {@link ColumnScopeResolver#matches}，命中条件是
+ * "该父部门出现在用户直属部门的祖先链里"。所以配父部门、子部门的人也被屏蔽，预览与运行期同时成立；
+ * 命中原因里会写明是靠哪个父部门管到的（前缀「部门以及以下:」，与「部门:」精确相等那条分开）。
  */
 @Service
 @RequiredArgsConstructor
@@ -67,46 +65,137 @@ public class PermissionColumnPreviewService {
 
     private final SysRoleRepository sysRoleRepository;
 
-    private final EntityGroupResolver entityGroupResolver;
-
     public Mono<PermissionColumnPreviewView> preview(PermissionColumnPreviewQuery query) {
-        Long pageIdFilter = query == null ? null : query.getMenuId();
+        String classFilter = query == null || query.getTargetClass() == null || query.getTargetClass().isBlank()
+                ? null : query.getTargetClass().trim();
         return columnScopeResolver.loadSubjects(query.getUserId())
-                .flatMap(subjects -> loadRuleRows(pageIdFilter)
+                .flatMap(subjects -> loadRuleRows(classFilter)
                         .collectList()
                         .flatMap(entities -> Mono.zip(loadSubjectProfile(subjects), loadSubjectNames(subjects, entities))
-                                .flatMap(tuple -> build(subjects, tuple.getT1(), tuple.getT2(), entities, pageIdFilter))));
+                                .map(tuple -> build(subjects, tuple.getT1(), tuple.getT2(), entities))));
     }
 
     /**
-     * 参与预览的规则行：坐标收敛后 {@code menu_id} 即页面 id，故按页面取；传了 {@code menuId} 只看该页。
-     * 孤儿组（含 {@code entity_group} 空白/畸形的历史行）也要出现在结果里，否则管理员看不到自己配过的规则。
+     * 参与预览的规则行：坐标收敛后规则行按 {@code target_class} 取；传了就只看该类。
+     * <p>{@code menu_id} 那套老坐标行（{@code target_class} 为空的历史白名单行）不进预览：
+     * 它们已经不在运行期读/写路径上（{@code ColumnScopeResolver} 只按 targetClass 取规则），
+     * 列进预览会变成"预览说有、运行期不管"的假线索。老行由「失效规则」面板另行提示迁移。
      */
-    private Flux<PermissionColumnRuleEntity> loadRuleRows(Long pageIdFilter) {
+    private Flux<PermissionColumnRuleEntity> loadRuleRows(String classFilter) {
         Criteria criteria = Criteria.where("delete_status").is(false);
-        if (pageIdFilter != null) {
-            criteria = criteria.and(Criteria.where("menu_id").is(pageIdFilter));
+        if (classFilter != null) {
+            criteria = criteria.and(Criteria.where("target_class").is(classFilter));
         }
         return r2dbcEntityTemplate.select(PermissionColumnRuleEntity.class)
                 .matching(Query.query(criteria))
                 .all();
     }
 
-    private Mono<PermissionColumnPreviewView> build(ColumnScopeResolver.UserSubjects subjects,
-                                                    PermissionColumnPreviewView.Subjects profile,
-                                                    SubjectNames names,
-                                                    List<PermissionColumnRuleEntity> entities,
-                                                    Long pageIdFilter) {
+    private PermissionColumnPreviewView build(ColumnScopeResolver.UserSubjects subjects,
+                                              PermissionColumnPreviewView.Subjects profile,
+                                              SubjectNames names,
+                                              List<PermissionColumnRuleEntity> entities) {
         PermissionColumnPreviewView view = new PermissionColumnPreviewView();
         view.setUserId(subjects.userId());
         view.setUsername(subjects.username());
         view.setAdmin(subjects.admin());
         view.setSubjects(profile);
-        if (entities.isEmpty()) {
-            view.setItems(List.of());
-            return Mono.just(view);
+        view.setItems(items(subjects, names, entities));
+        return view;
+    }
+
+    /**
+     * 按 (数据类, 动作) 出卡：类名升序 → 动作按 读 / 新建 / 更新 固定序（与配置台三张卡同序，方便对照）。
+     */
+    private List<PermissionColumnPreviewView.Item> items(ColumnScopeResolver.UserSubjects subjects,
+                                                         SubjectNames names,
+                                                         List<PermissionColumnRuleEntity> entities) {
+        Map<String, Map<ColumnRuleAction, List<PermissionColumnRuleEntity>>> byClassAction = new java.util.TreeMap<>();
+        for (PermissionColumnRuleEntity entity : entities) {
+            String className = entity.getTargetClass();
+            ColumnRuleAction action = actionOrNull(entity.getAction());
+            if (className == null || className.isBlank() || action == null) {
+                continue;
+            }
+            byClassAction.computeIfAbsent(className.trim(), key -> new java.util.EnumMap<>(ColumnRuleAction.class))
+                    .computeIfAbsent(action, key -> new ArrayList<>())
+                    .add(entity);
         }
-        return buildItems(subjects, names, entities, pageIdFilter, view);
+        List<PermissionColumnPreviewView.Item> items = new ArrayList<>();
+        byClassAction.forEach((className, byAction) -> {
+            for (ColumnRuleAction action : List.of(ColumnRuleAction.READ, ColumnRuleAction.CREATE,
+                    ColumnRuleAction.UPDATE)) {
+                List<PermissionColumnRuleEntity> rows = byAction.get(action);
+                if (rows == null || rows.isEmpty()) {
+                    continue;
+                }
+                items.add(item(className, action, subjects, names, rows));
+            }
+        });
+        return items;
+    }
+
+    private PermissionColumnPreviewView.Item item(String className, ColumnRuleAction action,
+                                                  ColumnScopeResolver.UserSubjects subjects,
+                                                  SubjectNames names,
+                                                  List<PermissionColumnRuleEntity> rows) {
+        PermissionColumnPreviewView.Item item = new PermissionColumnPreviewView.Item();
+        item.setTargetClass(className);
+        item.setAction(action.name());
+        item.setExempt(subjects.admin());
+        List<PermissionColumnRuleEntity> hitRows = subjects.admin() ? List.of() : rows.stream()
+                .filter(row -> columnScopeResolver.matches(columnScopeResolver.parseRule(row), subjects))
+                .sorted(Comparator.comparing(PermissionColumnRuleEntity::getId))
+                .toList();
+        item.setHits(hitRows.stream().map(row -> toHit(row, subjects, names)).toList());
+        Set<String> merged = new LinkedHashSet<>();
+        hitRows.forEach(row -> merged.addAll(columnScopeResolver.excludedFieldNames(row)));
+        item.setMergedExcluded(merged.stream().sorted().toList());
+        return item;
+    }
+
+    private PermissionColumnPreviewView.Hit toHit(PermissionColumnRuleEntity entity,
+                                                  ColumnScopeResolver.UserSubjects subjects,
+                                                  SubjectNames names) {
+        PermissionColumnPreviewView.Hit hit = new PermissionColumnPreviewView.Hit();
+        hit.setRuleId(entity.getId());
+        ColumnScopeResolver.ParsedRule rule = columnScopeResolver.parseRule(entity);
+        List<String> reasons = new ArrayList<>();
+        rule.roleIds().stream()
+                .filter(subjects.roleIds()::contains)
+                .map(id -> "角色:" + names.roleNames().getOrDefault(id, String.valueOf(id)))
+                .forEach(reasons::add);
+        if (subjects.deptId() != null && rule.deptIds().contains(subjects.deptId())) {
+            reasons.add("部门:" + names.deptNames().getOrDefault(subjects.deptId(), String.valueOf(subjects.deptId())));
+        }
+        rule.deptTreeIds().stream()
+                .filter(subjects.deptAncestorIds()::contains)
+                .map(id -> "部门以及以下:" + names.deptNames().getOrDefault(id, String.valueOf(id)))
+                .forEach(reasons::add);
+        rule.postIds().stream()
+                .filter(subjects.postIds()::contains)
+                .map(id -> "岗位:" + names.postNames().getOrDefault(id, String.valueOf(id)))
+                .forEach(reasons::add);
+        if (rule.userIds().contains(subjects.userId())) {
+            reasons.add("人员:" + names.usernames().getOrDefault(subjects.userId(), subjects.username()));
+        }
+        hit.setReasons(reasons);
+        hit.setExcludedFields(columnScopeResolver.excludedFieldNames(entity).stream()
+                .sorted()
+                .toList());
+        return hit;
+    }
+
+    /**
+     * 动作解析：空白或不在三值内（历史白名单行的遗留 action 写法）→ {@code null}，该行不出卡。
+     * 这里不吃异常，预览不能因为一行脏数据整页 500。
+     */
+    private static ColumnRuleAction actionOrNull(String raw) {
+        try {
+            return ColumnRuleAction.from(raw);
+        } catch (RuntimeException ex) {
+            return null;
+        }
     }
 
     /**
@@ -146,30 +235,21 @@ public class PermissionColumnPreviewService {
     }
 
     /**
-     * 命中主体 id → 名称翻译表（角色/部门/岗位/用户）：规则行里出现过的主体 id 一次查齐（非阻塞，
-     * 不在链路里 {@code block()}），命中原因据此翻译；查不到的 id 由 {@link #toHit} 回退成"id 原样"。
+     * 规则行里出现的主体 id → 名称，用来把命中原因翻译成人能读的话（角色名 / 部门名 / 岗位名 / 用户名）。
      */
     private Mono<SubjectNames> loadSubjectNames(ColumnScopeResolver.UserSubjects subjects,
                                                 List<PermissionColumnRuleEntity> entities) {
-        Set<Long> roleIds = new HashSet<>();
-        Set<Long> deptIds = new HashSet<>();
-        Set<Long> postIds = new HashSet<>();
-        Set<Long> userIds = new HashSet<>();
-        List<ColumnScopeResolver.ParsedRule> rules = entities.stream()
-                .map(columnScopeResolver::parseRule)
-                .toList();
-        for (ColumnScopeResolver.ParsedRule rule : rules) {
-            if (!columnScopeResolver.matches(rule, subjects)) {
-                continue;
-            }
-            rule.roleIds().stream().filter(subjects.roleIds()::contains).forEach(roleIds::add);
-            if (subjects.deptId() != null && rule.deptIds().contains(subjects.deptId())) {
-                deptIds.add(subjects.deptId());
-            }
-            rule.postIds().stream().filter(subjects.postIds()::contains).forEach(postIds::add);
-            if (rule.userIds().contains(subjects.userId())) {
-                userIds.add(subjects.userId());
-            }
+        Set<Long> roleIds = new TreeSet<>();
+        Set<Long> deptIds = new TreeSet<>();
+        Set<Long> postIds = new TreeSet<>();
+        Set<Long> userIds = new TreeSet<>();
+        for (PermissionColumnRuleEntity entity : entities) {
+            ColumnScopeResolver.ParsedRule rule = columnScopeResolver.parseRule(entity);
+            roleIds.addAll(rule.roleIds());
+            deptIds.addAll(rule.deptIds());
+            deptIds.addAll(rule.deptTreeIds());
+            postIds.addAll(rule.postIds());
+            userIds.addAll(rule.userIds());
         }
         Mono<Map<Long, String>> roleNames = Flux.fromIterable(roleIds)
                 .flatMap(sysRoleRepository::findById)
@@ -195,155 +275,5 @@ public class PermissionColumnPreviewService {
 
     private record SubjectNames(Map<Long, String> roleNames, Map<Long, String> deptNames,
                                 Map<Long, String> postNames, Map<Long, String> usernames) {
-    }
-
-    /**
-     * 逐 (页面, 组) 出卡（D16）：页面全集 = 规则行里出现的页面 id；每组 = 该页派生组 ∪ 该页规则行里的组
-     * （后者不在派生集合内即孤儿组）；组内命中规则 = 该组规则行与用户主体的匹配明细。
-     */
-    private Mono<PermissionColumnPreviewView> buildItems(ColumnScopeResolver.UserSubjects subjects,
-                                                         SubjectNames names,
-                                                         List<PermissionColumnRuleEntity> entities,
-                                                         Long pageIdFilter,
-                                                         PermissionColumnPreviewView view) {
-        Map<Long, Map<String, List<ColumnScopeResolver.ParsedRule>>> rulesByPageGroup = new TreeMap<>();
-        for (PermissionColumnRuleEntity entity : entities) {
-            rulesByPageGroup.computeIfAbsent(entity.getMenuId(), key -> new TreeMap<>())
-                    .computeIfAbsent(bucketKey(entity.getEntityGroup()), key -> new ArrayList<>())
-                    .add(columnScopeResolver.parseRule(entity));
-        }
-        Set<Long> pageIds = new LinkedHashSet<>(rulesByPageGroup.keySet());
-        return Flux.fromIterable(pageIds)
-                .concatMap(pageId -> Mono.zip(entityGroupResolver.entityGroups(pageId),
-                                columnScopeResolver.loadMenusByIds(Set.of(pageId)))
-                        .flatMap(tuple -> {
-                            SysMenuEntity page = tuple.getT2().get(pageId);
-                            Map<String, Set<String>> apisByGroup = new LinkedHashMap<>();
-                            Set<String> derivedGroups = new TreeSet<>();
-                            Set<String> effectiveGroups = new TreeSet<>();
-                            tuple.getT1().forEach(pageGroup -> {
-                                derivedGroups.add(pageGroup.entityGroup());
-                                apisByGroup.put(pageGroup.entityGroup(), pageGroup.apis());
-                                // 运行期"组是否可达"的口径与 ColumnScopeResolver.buildPageCache 完全一致：
-                                // 它用 apiGroupIndex.values() 当派生组集合，而 C-1 的 apiGroupIndex 不收录无 api 的按钮，
-                                // 所以"组派生得出但一个接口都没登记"在运行期等同孤儿组（fail-open 不剔列）。
-                                if (!pageGroup.apis().isEmpty()) {
-                                    effectiveGroups.add(pageGroup.entityGroup());
-                                }
-                            });
-                            Map<String, List<ColumnScopeResolver.ParsedRule>> rulesByGroup =
-                                    rulesByPageGroup.getOrDefault(pageId, Map.of());
-                            Set<String> groups = new TreeSet<>(derivedGroups);
-                            groups.addAll(rulesByGroup.keySet());
-                            return Flux.fromIterable(groups)
-                                    .concatMap(group -> groupItem(subjects, names, pageId, page, group, effectiveGroups,
-                                            apisByGroup.getOrDefault(group, Set.of()),
-                                            rulesByGroup.getOrDefault(group, List.of())))
-                                    .collectList();
-                        }))
-                .collectList()
-                .map(perPage -> {
-                    List<PermissionColumnPreviewView.Item> items = perPage.stream()
-                            .flatMap(List::stream)
-                            .collect(Collectors.toCollection(ArrayList::new));
-                    // 排序：页面 id 升序 → 组名升序（显式比较器，避免 null 与泛型推断歧义）
-                    items.sort((left, right) -> {
-                        int byPage = Long.compare(nullToMin(left.getMenuId()), nullToMin(right.getMenuId()));
-                        return byPage != 0 ? byPage
-                                : String.valueOf(left.getEntityGroup()).compareTo(String.valueOf(right.getEntityGroup()));
-                    });
-                    view.setItems(items);
-                    return view;
-                });
-    }
-
-    private static long nullToMin(Long value) {
-        return value == null ? Long.MIN_VALUE : value;
-    }
-
-    /**
-     * 一张 (页面, 组) 卡片：命中明细在本方法内算（主体 id 已翻译为名称），
-     * <b>并集结果一律走运行期链路</b>（见类注释"与运行期同一套组口径"），本方法不自建第二份合并口径。
-     *
-     * @param effectiveGroups 运行期可达的组集合（= {@code apiGroupIndex.values()} 的同义口径，
-     *                        见 {@code buildItems}）；孤儿组判定与 {@code buildPageCache} 用同一份集合、同一个 C-1 方法
-     */
-    private Mono<PermissionColumnPreviewView.Item> groupItem(ColumnScopeResolver.UserSubjects subjects,
-                                                             SubjectNames names, Long pageId, SysMenuEntity page,
-                                                             String entityGroup, Set<String> effectiveGroups,
-                                                             Set<String> apis,
-                                                             List<ColumnScopeResolver.ParsedRule> rules) {
-        PermissionColumnPreviewView.Item item = new PermissionColumnPreviewView.Item();
-        item.setMenuId(pageId);
-        item.setMenuName(page == null ? "" : page.getName());
-        item.setEntityGroup(entityGroup);
-        item.setOwnEndpoints(apis.stream().sorted().toList());
-        // 孤儿组判定与运行期 buildPageCache 同一份入参（该页"有接口可命中"的组集合）+ 同一个方法（C-1 isOrphanGroup）
-        item.setOrphan(entityGroupResolver.isOrphanGroup(entityGroup, effectiveGroups));
-        item.setExempt(subjects.admin());
-        item.setHits(rules.stream()
-                .filter(rule -> columnScopeResolver.matches(rule, subjects))
-                .sorted(Comparator.comparing(ColumnScopeResolver.ParsedRule::id))
-                .map(rule -> toHit(rule, subjects, names))
-                .toList());
-        String probeApi = apis.stream().sorted().findFirst().orElse(null);
-        if (probeApi == null) {
-            // 该组在本页没有登记任何接口（孤儿组 / entity_group 空白的历史行）：
-            // 运行期 api 定位不到组 = fail-open ALL（D9），预览按同一口径给出，不另算一份
-            item.setMergedAll(true);
-            item.setMergedFields(List.of());
-            return Mono.just(item);
-        }
-        return columnScopeResolver.resolve(subjects, pageId, probeApi)
-                .map(resolved -> {
-                    item.setMergedAll(resolved.isAll());
-                    item.setMergedFields(toFieldItems(resolved));
-                    return item;
-                });
-    }
-
-    private PermissionColumnPreviewView.Hit toHit(ColumnScopeResolver.ParsedRule rule,
-                                                  ColumnScopeResolver.UserSubjects subjects,
-                                                  SubjectNames names) {
-        PermissionColumnPreviewView.Hit hit = new PermissionColumnPreviewView.Hit();
-        hit.setRuleId(rule.id());
-        List<String> reasons = new ArrayList<>();
-        rule.roleIds().stream()
-                .filter(subjects.roleIds()::contains)
-                .map(id -> "角色:" + names.roleNames().getOrDefault(id, String.valueOf(id)))
-                .forEach(reasons::add);
-        if (subjects.deptId() != null && rule.deptIds().contains(subjects.deptId())) {
-            reasons.add("部门:" + names.deptNames().getOrDefault(subjects.deptId(), String.valueOf(subjects.deptId())));
-        }
-        rule.postIds().stream()
-                .filter(subjects.postIds()::contains)
-                .map(id -> "岗位:" + names.postNames().getOrDefault(id, String.valueOf(id)))
-                .forEach(reasons::add);
-        if (rule.userIds().contains(subjects.userId())) {
-            reasons.add("用户:" + names.usernames().getOrDefault(subjects.userId(), subjects.username()));
-        }
-        hit.setReasons(reasons);
-        hit.setFieldRules(rule.fieldRules().stream()
-                .map(fieldRule -> new PermissionColumnPreviewView.FieldItem(fieldRule.key(), fieldRule.label()))
-                .toList());
-        return hit;
-    }
-
-    /**
-     * 分桶键：规范化后的组名；{@code entity_group} 空白/畸形（DDL {@code DEFAULT ''} 历史行）归空串桶，
-     * 与 {@code ColumnScopeResolver.buildPageCache} 的忽略口径一致（运行期不生效，预览里看得见）。
-     */
-    private static String bucketKey(String entityGroup) {
-        return entityGroup == null || entityGroup.isBlank() ? "" : entityGroup.trim();
-    }
-
-    private List<PermissionColumnPreviewView.FieldItem> toFieldItems(ColumnScopeResult resolved) {
-        if (resolved.isAll() || resolved.getVisibleFields() == null) {
-            return List.of();
-        }
-        Map<String, String> labels = resolved.getFieldLabels() == null ? Map.of() : resolved.getFieldLabels();
-        return resolved.getVisibleFields().stream()
-                .map(key -> new PermissionColumnPreviewView.FieldItem(key, labels.getOrDefault(key, key)))
-                .toList();
     }
 }
