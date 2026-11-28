@@ -7,7 +7,6 @@ import com.ddd4j.domain.auth.exception.LoginKeyNotFoundException;
 import com.ddd4j.domain.auth.exception.LoginRequestInvalidException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
@@ -17,11 +16,7 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.OAEPParameterSpec;
 import javax.crypto.spec.PSource;
 import javax.crypto.spec.SecretKeySpec;
-import java.security.KeyFactory;
-import java.security.interfaces.RSAPrivateCrtKey;
-import java.security.interfaces.RSAPublicKey;
 import java.security.spec.MGF1ParameterSpec;
-import java.security.spec.RSAPublicKeySpec;
 import java.util.Base64;
 import java.util.regex.Pattern;
 
@@ -38,31 +33,17 @@ public class LoginCryptoService {
 
     private final LoginCryptoProperties properties;
 
+    private final LoginCryptoKeyLoader keyLoader;
+
     private final LoginNonceStore nonceStore;
 
     private final ObjectMapper objectMapper;
-
-    private RSAPublicKey publicKey;
-
-    @PostConstruct
-    void init() {
-        if (!(properties.getParsedPrivateKey() instanceof RSAPrivateCrtKey)) {
-            throw new IllegalStateException("ddd4j.login-crypto.private-key must be an RSA CRT key");
-        }
-        RSAPrivateCrtKey crtKey = (RSAPrivateCrtKey) properties.getParsedPrivateKey();
-        try {
-            publicKey = (RSAPublicKey) KeyFactory.getInstance("RSA")
-                    .generatePublic(new RSAPublicKeySpec(crtKey.getModulus(), crtKey.getPublicExponent()));
-        } catch (Exception e) {
-            throw new IllegalStateException("Failed to derive the RSA public key from ddd4j.login-crypto.private-key");
-        }
-    }
 
     public LoginKeyView getLoginKeyView() {
         LoginKeyView view = new LoginKeyView();
         view.setKid(properties.getKid());
         view.setAlg(ALG);
-        view.setPublicKey(Base64.getEncoder().encodeToString(publicKey.getEncoded()));
+        view.setPublicKey(Base64.getEncoder().encodeToString(keyLoader.getPublicKey().getEncoded()));
         view.setServerTime(System.currentTimeMillis());
         return view;
     }
@@ -108,7 +89,7 @@ public class LoginCryptoService {
                 throw new LoginRequestInvalidException();
             }
             Cipher rsa = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
-            rsa.init(Cipher.DECRYPT_MODE, properties.getParsedPrivateKey(), OAEP_SHA256);
+            rsa.init(Cipher.DECRYPT_MODE, keyLoader.getPrivateKey(), OAEP_SHA256);
             byte[] aesKey = rsa.doFinal(wrappedKey);
             if (aesKey.length != 32) {
                 throw new LoginRequestInvalidException();

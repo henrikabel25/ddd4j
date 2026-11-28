@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.MessageSource;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -26,9 +27,11 @@ import java.security.SecureRandom;
 import java.security.spec.MGF1ParameterSpec;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -49,6 +52,10 @@ class LoginCryptoServiceTest {
 
     private LoginCryptoProperties properties;
 
+    private MessageSource messageSource;
+
+    private LoginCryptoKeyLoader keyLoader;
+
     private LoginNonceStore nonceStore;
 
     private LoginCryptoService service;
@@ -62,18 +69,23 @@ class LoginCryptoServiceTest {
 
     @BeforeEach
     void setUp() {
+        messageSource = mock(MessageSource.class);
+        when(messageSource.getMessage(anyString(), any(), any(Locale.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
         properties = new LoginCryptoProperties();
         properties.setKid(KID);
         properties.setPrivateKey(Base64.getEncoder().encodeToString(keyPair.getPrivate().getEncoded()));
         properties.setTsWindowSeconds(120);
         properties.setNonceTtlSeconds(120);
-        properties.validate();
+
+        keyLoader = new LoginCryptoKeyLoader(properties, messageSource);
+        keyLoader.load();
 
         nonceStore = mock(LoginNonceStore.class);
         when(nonceStore.consume(anyString(), anyString())).thenReturn(Mono.just(true));
 
-        service = new LoginCryptoService(properties, nonceStore, new ObjectMapper());
-        service.init();
+        service = new LoginCryptoService(properties, keyLoader, nonceStore, new ObjectMapper());
     }
 
     @Test
@@ -162,23 +174,27 @@ class LoginCryptoServiceTest {
     }
 
     @Test
-    @DisplayName("缺少 kid 的配置应启动失败")
+    @DisplayName("缺少 kid 的配置应启动失败，报错文案来自 i18n")
     void shouldFailFastOnBlankKid() {
         LoginCryptoProperties invalid = new LoginCryptoProperties();
         invalid.setKid("");
         invalid.setPrivateKey(properties.getPrivateKey());
 
-        assertThrows(IllegalStateException.class, invalid::validate);
+        LoginCryptoKeyLoader loader = new LoginCryptoKeyLoader(invalid, messageSource);
+        IllegalStateException e = assertThrows(IllegalStateException.class, loader::load);
+        assertEquals("error.login.crypto.kid.invalid", e.getMessage());
     }
 
     @Test
-    @DisplayName("非 PKCS#8 私钥配置应启动失败")
+    @DisplayName("非 PKCS#8 私钥配置应启动失败，报错文案来自 i18n")
     void shouldFailFastOnUnparseableKey() {
         LoginCryptoProperties invalid = new LoginCryptoProperties();
         invalid.setKid(KID);
         invalid.setPrivateKey("not-a-key");
 
-        assertThrows(IllegalStateException.class, invalid::validate);
+        LoginCryptoKeyLoader loader = new LoginCryptoKeyLoader(invalid, messageSource);
+        IllegalStateException e = assertThrows(IllegalStateException.class, loader::load);
+        assertEquals("error.login.crypto.privateKey.invalid", e.getMessage());
     }
 
     @Test
