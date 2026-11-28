@@ -9,7 +9,14 @@ spring:
     ignore-paths:
       - /auth/login
       - /auth/logout
+      - /auth/login-key
     token-only-paths:
       - /auth/codes
       - /auth/user/info
       - /sys/menu/all
+ddd4j:
+  login-crypto:
+    kid: ${DDD4J_LOGIN_CRYPTO_KID:}
+    private-key: ${DDD4J_LOGIN_CRYPTO_PRIVATE_KEY:}
+    ts-window-seconds: 120
+    nonce-ttl-seconds: 120

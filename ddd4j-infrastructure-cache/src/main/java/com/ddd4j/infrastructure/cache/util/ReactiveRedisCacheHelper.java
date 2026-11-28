@@ -71,6 +71,11 @@ public class ReactiveRedisCacheHelper {
                 .flatMap(json -> redisTemplate.opsForValue().set(key, json, ttl));
     }
 
+    // Write value only when the key does not exist yet
+    public Mono<Boolean> setIfAbsent(String key, String value, Duration ttl) {
+        return redisTemplate.opsForValue().setIfAbsent(key, value, ttl);
+    }
+
     // Read from cache (no DB fallback)
     public <T> Mono<T> getCache(String key, Class<T> clazz) {
         return redisTemplate.opsForValue().get(key)
