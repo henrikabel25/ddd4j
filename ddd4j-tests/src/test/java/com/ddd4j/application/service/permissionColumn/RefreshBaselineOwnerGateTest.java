@@ -1,6 +1,5 @@
 package com.ddd4j.application.service.permissionColumn;
 
-import com.ddd4j.application.service.permissionMenu.MenuScopeValidator;
 import com.ddd4j.application.service.role.OwnerRoleChecker;
 import com.ddd4j.domain.auth.AuthUser;
 import com.ddd4j.domain.permissionColumn.DeletePermissionColumnRuleDomainService;
@@ -11,7 +10,7 @@ import com.ddd4j.domain.permissionColumn.WipePermissionColumnRuleDomainService;
 import com.ddd4j.domain.user.UserId;
 import com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper;
 import com.ddd4j.infrastructure.persistence.r2dbc.PermissionColumnRuleRepository;
-import com.ddd4j.infrastructure.persistence.r2dbc.SysMenuRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
@@ -52,10 +51,10 @@ class RefreshBaselineOwnerGateTest {
                 mock(ReactiveRedisCacheHelper.class),
                 mock(ScanBaseline.class),
                 mock(com.ddd4j.application.service.permissionColumn.RuleSubjectFingerprint.class),
-                mock(MenuScopeValidator.class),
                 ownerRoleChecker,
-                mock(SysMenuRepository.class),
-                scanner);
+                scanner,
+                mock(ColumnConsoleScopeGuard.class),
+                new ObjectMapper());
     }
 
     @Test

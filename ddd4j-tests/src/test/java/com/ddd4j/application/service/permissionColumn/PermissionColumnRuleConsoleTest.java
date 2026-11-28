@@ -1,6 +1,7 @@
 package com.ddd4j.application.service.permissionColumn;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ddd4j.application.service.role.OwnerRoleChecker;
 import com.ddd4j.application.service.permissionColumn.dto.RuleConsoleView;
 import com.ddd4j.domain.permissionColumn.exception.PermissionColumnTargetClassInvalidException;
 import com.ddd4j.infrastructure.persistence.entity.PermissionColumnRuleEntity;
@@ -9,6 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 import java.util.List;
 import java.util.Optional;
@@ -31,20 +33,52 @@ class PermissionColumnRuleConsoleTest {
 
     private ScanBaseline scanBaseline;
 
+    private OwnerRoleChecker ownerRoleChecker;
+
+    private ColumnConsoleScopeGuard consoleScopeGuard;
+
     private PermissionColumnRuleQueryService queryService;
 
     @BeforeEach
     void wireMocks() {
         repository = mock(PermissionColumnRuleRepository.class);
         scanBaseline = mock(ScanBaseline.class);
+        ownerRoleChecker = mock(OwnerRoleChecker.class);
+        consoleScopeGuard = mock(ColumnConsoleScopeGuard.class);
+        when(ownerRoleChecker.hasOwnerRole(any())).thenReturn(Mono.just(true));
+        when(consoleScopeGuard.requireClassAccess(anyString())).thenReturn(Mono.empty());
+        when(consoleScopeGuard.visibleFields(anyString()))
+                .thenReturn(Mono.just(Set.of("id", "username", "phone", "nickname", "legacyColumn")));
         queryService = new PermissionColumnRuleQueryService(mock(R2dbcEntityTemplate.class),
                 mock(com.ddd4j.application.service.permissionColumn.dto.PermissionColumnRuleViewMapStruct.class),
                 new ObjectMapper(), repository, scanBaseline, new RuleSubjectFingerprint(new ObjectMapper()),
-                mock(com.ddd4j.application.service.role.OwnerRoleChecker.class));
+                ownerRoleChecker, consoleScopeGuard);
 
         when(scanBaseline.scanned(VIEW)).thenReturn(Optional.of(new ScannedClass(VIEW, ScannedClass.Source.VIEW,
                 List.of("id", "username", "phone", "nickname"), Set.of("username"), Set.of("id"),
                 Set.of("/sys/user"))));
+    }
+
+    @Test
+    void nonOwnerShouldOnlySeeOwnVisibleFieldsWithHiddenCount() {
+        when(ownerRoleChecker.hasOwnerRole(any())).thenReturn(Mono.just(false));
+        when(consoleScopeGuard.requireClassAccess(anyString())).thenReturn(Mono.empty());
+        when(consoleScopeGuard.visibleFields(VIEW)).thenReturn(Mono.just(Set.of("id", "username")));
+        givenRows(row(1L, "READ", "[1]", null, "[\"phone\",\"legacyColumn\"]", 3L));
+
+        RuleConsoleView view = queryService.ruleConsole(VIEW).block();
+
+        assertFalse(view.isOwner());
+        assertEquals(List.of("id", "username"),
+                view.getCandidates().stream().map(RuleConsoleView.FieldCandidateView::getKey).toList());
+        assertEquals(List.of("id"), view.getStructFields());
+        assertEquals(List.of("username"), view.getRequiredFields());
+        assertEquals(List.of("id", "username"), view.getLockedFields());
+        assertEquals(2, view.getHiddenFieldCount());
+        List<RuleConsoleView.RuleItem> readRules = card(view, "READ").getRules();
+        assertEquals(1, readRules.size());
+        assertTrue(readRules.get(0).getExcludedFields().isEmpty(),
+                "看不到的屏蔽字段不能出现在规则回显里");
     }
 
     @Test

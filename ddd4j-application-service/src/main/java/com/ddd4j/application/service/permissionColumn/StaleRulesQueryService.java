@@ -17,8 +17,13 @@ public class StaleRulesQueryService {
 
     private final PermissionColumnRuleRepository repository;
     private final ScanBaseline scanBaseline;
+    private final ColumnConsoleScopeGuard consoleScopeGuard;
 
     public Mono<List<StaleRulesView>> queryStaleRules() {
+        return consoleScopeGuard.isOwner().flatMap(owner -> owner ? doQuery() : Mono.just(List.of()));
+    }
+
+    private Mono<List<StaleRulesView>> doQuery() {
         return repository.findAll()
                 .filter(rule -> !rule.getDeleteStatus())
                 .map(PermissionColumnRuleEntity::getTargetClass)

@@ -2,6 +2,7 @@ package com.ddd4j.application.service.permissionMenu;
 
 import com.ddd4j.domain.auth.AuthUser;
 import com.ddd4j.domain.auth.ReactiveSecurityUtils;
+import com.ddd4j.infrastructure.persistence.entity.PermissionRowEntity;
 import com.ddd4j.infrastructure.persistence.entity.SysMenuEntity;
 import com.ddd4j.infrastructure.persistence.entity.SysRoleEntity;
 import com.ddd4j.infrastructure.persistence.r2dbc.PermissionRowRepository;
@@ -16,7 +17,11 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -50,6 +55,39 @@ public class MenuScopeValidator {
                 .onErrorResume(AccessDeniedException.class, e -> Mono.empty())
                 .flatMap(authUser -> isAuthorized(authUser, menuId))
                 .defaultIfEmpty(false);
+    }
+
+    /** Bulk form of {@link #isAuthorizedForCurrentUser(Long)}: the subset of the given menus granted to the caller. */
+    public Mono<Set<Long>> authorizedMenuIdsForCurrentUser(Collection<Long> menuIds) {
+        if (menuIds == null || menuIds.isEmpty()) {
+            return Mono.just(Set.of());
+        }
+        Set<Long> candidates = new LinkedHashSet<>(menuIds);
+        return ReactiveSecurityUtils.getCurrentUser()
+                .onErrorResume(AccessDeniedException.class, e -> Mono.empty())
+                .flatMap(authUser -> authorizedMenuIds(authUser, candidates))
+                .defaultIfEmpty(Set.of());
+    }
+
+    private Mono<Set<Long>> authorizedMenuIds(AuthUser authUser, Set<Long> menuIds) {
+        List<String> roleCodes = authUser.getRoles();
+        if (roleCodes != null && roleCodes.contains(ADMIN_ROLE_CODE)) {
+            return Mono.just(menuIds);
+        }
+        if (roleCodes == null || roleCodes.isEmpty()) {
+            return Mono.just(Set.of());
+        }
+        return Flux.fromIterable(roleCodes)
+                .flatMap(sysRoleRepository::findByRoleCodeAndDeleteStatusFalse)
+                .map(SysRoleEntity::getId)
+                .distinct()
+                .collectList()
+                .flatMap(roleIds -> roleIds.isEmpty()
+                        ? Mono.just(Set.<Long>of())
+                        : permissionRowRepository.findByRoleIdInAndDeleteStatus(roleIds, false)
+                                .map(PermissionRowEntity::getMenuId)
+                                .filter(menuIds::contains)
+                                .collect(Collectors.<Long>toSet()));
     }
 
     public Mono<Boolean> validate(Long menuId) {

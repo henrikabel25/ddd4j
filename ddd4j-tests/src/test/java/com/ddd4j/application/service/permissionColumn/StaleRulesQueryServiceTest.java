@@ -7,6 +7,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import java.util.List;
@@ -16,13 +17,26 @@ class StaleRulesQueryServiceTest {
 
     private PermissionColumnRuleRepository repository;
     private ScanBaseline scanBaseline;
+    private ColumnConsoleScopeGuard consoleScopeGuard;
     private StaleRulesQueryService service;
 
     @BeforeEach
     void setUp() {
         repository = Mockito.mock(PermissionColumnRuleRepository.class);
         scanBaseline = Mockito.mock(ScanBaseline.class);
-        service = new StaleRulesQueryService(repository, scanBaseline);
+        consoleScopeGuard = Mockito.mock(ColumnConsoleScopeGuard.class);
+        Mockito.when(consoleScopeGuard.isOwner()).thenReturn(Mono.just(true));
+        service = new StaleRulesQueryService(repository, scanBaseline, consoleScopeGuard);
+    }
+
+    @Test
+    void nonOwnerShouldGetNoStaleRules() {
+        Mockito.when(consoleScopeGuard.isOwner()).thenReturn(Mono.just(false));
+
+        StepVerifier.create(service.queryStaleRules())
+                .assertNext(result -> org.junit.jupiter.api.Assertions.assertTrue(result.isEmpty()))
+                .verifyComplete();
+        Mockito.verify(repository, Mockito.never()).findAll();
     }
 
     @Test

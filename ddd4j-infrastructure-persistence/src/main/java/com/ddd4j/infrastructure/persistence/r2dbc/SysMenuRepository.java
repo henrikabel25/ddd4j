@@ -48,6 +48,11 @@ public interface SysMenuRepository extends ReactiveCrudRepository<SysMenuEntity,
     Mono<SysMenuEntity> findByComponentAndMenuTypeAndDeleteStatus(String component, int menuType, boolean deleteStatus);
 
     /**
+     * Find alive menus of one type (2 = page).
+     */
+    Flux<SysMenuEntity> findByMenuTypeAndDeleteStatus(int menuType, boolean deleteStatus);
+
+    /**
      * SELECT … FOR UPDATE on the menu row: the saveByMenu critical section, issued as the
      * first statement, so concurrent full saves of one button serialise.
      */

@@ -3,6 +3,7 @@ package com.ddd4j.application.service.dept;
 import com.ddd4j.application.service.permissionColumn.ColumnScopeWriteGuard;
 import com.ddd4j.application.service.dept.dto.SysDeptCommand;
 import com.ddd4j.domain.dept.*;
+import com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
@@ -24,6 +25,8 @@ public class SysDeptCommandService {
     private final RestoreSysDeptByIdDomainService restoreSysDeptByIdDomainService;
 
     private final ColumnScopeWriteGuard columnScopeWriteGuard;
+
+    private final ReactiveRedisCacheHelper reactiveRedisCacheHelper;
 
     public Mono<Long> create(SysDeptCommand command) {
         return create(command, null, null);
@@ -56,11 +59,17 @@ public class SysDeptCommandService {
 
                             domain.update(new DeptId(command.getParentId()), basicInfo, extendInfo);
                             return sysDeptDomainRepository.save(domain);
-                        }))).then();
+                        }))).then(Mono.defer(this::invalidateScopeCaches));
     }
 
     public Mono<Void> delete(List<Long> ids) {
-        return deleteSysDeptByIdDomainService.deleteByIds(ids);
+        return deleteSysDeptByIdDomainService.deleteByIds(ids).then(Mono.defer(this::invalidateScopeCaches));
+    }
+
+    // dept tree edits (move/delete) change dept-subject matching in column/row scope caches
+    private Mono<Void> invalidateScopeCaches() {
+        return reactiveRedisCacheHelper.deleteCache("col:scope:*").onErrorResume(e -> Mono.empty())
+                .then(reactiveRedisCacheHelper.deleteCache("row:scope:*").onErrorResume(e -> Mono.empty()));
     }
 
     public Mono<Void> wipe(List<Long> ids) {

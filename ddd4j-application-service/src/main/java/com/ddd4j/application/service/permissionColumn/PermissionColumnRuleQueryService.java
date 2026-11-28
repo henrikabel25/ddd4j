@@ -58,10 +58,19 @@ public class PermissionColumnRuleQueryService {
 
     private final OwnerRoleChecker ownerRoleChecker;
 
+    private final ColumnConsoleScopeGuard consoleScopeGuard;
+
     public Mono<RuleConsoleView> ruleConsole(String targetClass) {
         String className = ColumnRuleCoordinate.requireClassName(targetClass);
-        return ownerFlag()
-                .flatMap(owner -> loadRuleRows(className).map(rows -> assemble(className, rows, owner)));
+        return ownerFlag().flatMap(owner -> {
+            if (owner) {
+                return loadRuleRows(className).map(rows -> assemble(className, rows, true, null));
+            }
+            return consoleScopeGuard.requireClassAccess(className)
+                    .then(consoleScopeGuard.visibleFields(className))
+                    .flatMap(visible -> loadRuleRows(className)
+                            .map(rows -> assemble(className, rows, false, visible)));
+        });
     }
 
     private Mono<Boolean> ownerFlag() {
@@ -72,18 +81,25 @@ public class PermissionColumnRuleQueryService {
     }
 
     public Mono<List<DataClassSummaryView>> listDataClasses() {
-        return Mono.fromCallable(() -> {
-            List<DataClassSummaryView> result = new ArrayList<>();
-            for (ScannedClass scanned : scanBaseline.current().sortedClasses()) {
-                DataClassSummaryView view = new DataClassSummaryView();
-                view.setTargetClass(scanned.className());
-                view.setSimpleName(scanned.simpleName());
-                view.setPagePaths(new ArrayList<>(scanned.pagePaths()));
-                view.setKnown(true);
-                result.add(view);
-            }
-            return result;
-        });
+        List<DataClassSummaryView> all = allDataClasses();
+        return ownerFlag().flatMap(owner -> owner
+                ? Mono.just(all)
+                : consoleScopeGuard.accessibleClasses().map(accessible -> all.stream()
+                        .filter(view -> accessible.contains(view.getTargetClass()))
+                        .toList()));
+    }
+
+    private List<DataClassSummaryView> allDataClasses() {
+        List<DataClassSummaryView> result = new ArrayList<>();
+        for (ScannedClass scanned : scanBaseline.current().sortedClasses()) {
+            DataClassSummaryView view = new DataClassSummaryView();
+            view.setTargetClass(scanned.className());
+            view.setSimpleName(scanned.simpleName());
+            view.setPagePaths(new ArrayList<>(scanned.pagePaths()));
+            view.setKnown(true);
+            result.add(view);
+        }
+        return result;
     }
 
     public Mono<PageResponse<PermissionColumnRuleView>> index(PermissionColumnRulePageQuery query) {
@@ -94,7 +110,8 @@ public class PermissionColumnRuleQueryService {
         return page(query, true);
     }
 
-    private RuleConsoleView assemble(String className, List<PermissionColumnRuleEntity> rows, boolean owner) {
+    private RuleConsoleView assemble(String className, List<PermissionColumnRuleEntity> rows, boolean owner,
+                                     Set<String> visible) {
         RuleConsoleView view = new RuleConsoleView();
         view.setTargetClass(className);
         view.setSimpleName(simpleName(className));
@@ -105,27 +122,39 @@ public class PermissionColumnRuleQueryService {
         view.setPagePaths(sorted(scanned.map(ScannedClass::pagePaths).orElse(Set.of())));
         List<String> structFields = sorted(scanned.map(ScannedClass::structFields).orElse(Set.of()));
         List<String> requiredFields = sorted(scanned.map(ScannedClass::requiredFields).orElse(Set.of()));
+        if (visible != null) {
+            structFields = structFields.stream().filter(visible::contains).toList();
+            requiredFields = requiredFields.stream().filter(visible::contains).toList();
+        }
         view.setStructFields(structFields);
         view.setRequiredFields(requiredFields);
         Set<String> locked = new LinkedHashSet<>(structFields);
         locked.addAll(requiredFields);
         view.setLockedFields(new ArrayList<>(locked));
 
-        Set<String> candidateKeys = new LinkedHashSet<>(scanned.map(ScannedClass::fieldNames).orElse(List.of()));
+        Set<String> baselineKeys = new LinkedHashSet<>(scanned.map(ScannedClass::fieldNames).orElse(List.of()));
+        Set<String> candidateKeys = new LinkedHashSet<>(baselineKeys);
         rows.forEach(row -> candidateKeys.addAll(readExcluded(row.getExcludedFields())));
+        if (visible != null) {
+            candidateKeys.retainAll(visible);
+            Set<String> visibleInBaseline = new LinkedHashSet<>(baselineKeys);
+            visibleInBaseline.retainAll(visible);
+            view.setHiddenFieldCount(baselineKeys.size() - visibleInBaseline.size());
+        }
         List<RuleConsoleView.FieldCandidateView> candidates = new ArrayList<>();
         candidateKeys.forEach(key -> candidates.add(toCandidateView(key, key)));
         view.setCandidates(candidates);
 
         List<RuleConsoleView.ActionConsole> actions = new ArrayList<>();
         for (ColumnRuleAction action : ColumnRuleAction.values()) {
-            actions.add(actionConsole(action, rows));
+            actions.add(actionConsole(action, rows, visible));
         }
         view.setActions(actions);
         return view;
     }
 
-    private RuleConsoleView.ActionConsole actionConsole(ColumnRuleAction action, List<PermissionColumnRuleEntity> rows) {
+    private RuleConsoleView.ActionConsole actionConsole(ColumnRuleAction action, List<PermissionColumnRuleEntity> rows,
+                                                        Set<String> visible) {
         RuleConsoleView.ActionConsole console = new RuleConsoleView.ActionConsole();
         console.setAction(action.name());
 
@@ -140,14 +169,15 @@ public class PermissionColumnRuleQueryService {
         List<RuleConsoleView.RuleItem> items = new ArrayList<>();
         rowsBySubject.forEach((subjectKey, groupRows) -> {
             String version = RuleVersionStamp.of(groupRows);
-            groupRows.forEach(row -> items.add(toRuleItem(row, subjectKey, version)));
+            groupRows.forEach(row -> items.add(toRuleItem(row, subjectKey, version, visible)));
         });
         items.sort(Comparator.comparing(RuleConsoleView.RuleItem::getSubjectKey));
         console.setRules(items);
         return console;
     }
 
-    private RuleConsoleView.RuleItem toRuleItem(PermissionColumnRuleEntity row, String subjectKey, String version) {
+    private RuleConsoleView.RuleItem toRuleItem(PermissionColumnRuleEntity row, String subjectKey, String version,
+                                                Set<String> visible) {
         RuleConsoleView.RuleItem item = new RuleConsoleView.RuleItem();
         item.setId(row.getId());
         item.setSubjectKey(subjectKey);
@@ -157,7 +187,11 @@ public class PermissionColumnRuleQueryService {
         item.setDeptTreeIds(readIds(row.getDeptTreeIds()));
         item.setPostIds(readIds(row.getPostIds()));
         item.setUserIds(readIds(row.getUserIds()));
-        item.setExcludedFields(readExcluded(row.getExcludedFields()));
+        List<String> excluded = readExcluded(row.getExcludedFields());
+        if (visible != null) {
+            excluded = excluded.stream().filter(visible::contains).toList();
+        }
+        item.setExcludedFields(excluded);
         return item;
     }
 

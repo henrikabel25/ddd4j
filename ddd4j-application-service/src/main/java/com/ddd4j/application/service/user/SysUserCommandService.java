@@ -3,6 +3,7 @@ package com.ddd4j.application.service.user;
 import com.ddd4j.application.service.permissionColumn.ColumnScopeWriteGuard;
 import com.ddd4j.application.service.user.dto.SysUserCommand;
 import com.ddd4j.domain.user.*;
+import com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -27,6 +28,8 @@ public class SysUserCommandService {
     private final RestoreSysUserByIdDomainService restoreSysUserByIdDomainService;
 
     private final ColumnScopeWriteGuard columnScopeWriteGuard;
+
+    private final ReactiveRedisCacheHelper reactiveRedisCacheHelper;
 
     public Mono<Long> createUser(SysUserCommand command) {
         return createUser(command, null, null);
@@ -81,7 +84,13 @@ public class SysUserCommandService {
 
                             domain.updateUser(account, extendInfo, command.getDeptId());
                             return sysUserDomainRepository.save(domain);
-                        }))).then();
+                        }))).then(Mono.defer(this::invalidateScopeCaches));
+    }
+
+    // user attribution (dept) feeds column/row scope cache resolution
+    private Mono<Void> invalidateScopeCaches() {
+        return reactiveRedisCacheHelper.deleteCache("col:scope:*").onErrorResume(e -> Mono.empty())
+                .then(reactiveRedisCacheHelper.deleteCache("row:scope:*").onErrorResume(e -> Mono.empty()));
     }
 
     public Mono<Void> wipe(List<Long> ids) {

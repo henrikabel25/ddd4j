@@ -37,14 +37,32 @@ public class PermissionColumnPreviewService {
 
     private final SysRoleRepository sysRoleRepository;
 
+    private final ColumnConsoleScopeGuard consoleScopeGuard;
+
     public Mono<PermissionColumnPreviewView> preview(PermissionColumnPreviewQuery query) {
         String classFilter = query == null || query.getTargetClass() == null || query.getTargetClass().isBlank()
                 ? null : query.getTargetClass().trim();
+        return consoleScopeGuard.isOwner().flatMap(owner -> {
+            if (owner) {
+                return doPreview(query, classFilter, null);
+            }
+            Mono<Void> access = classFilter == null ? Mono.empty()
+                    : consoleScopeGuard.requireClassAccess(classFilter);
+            return access.then(Mono.defer(() -> consoleScopeGuard.accessibleClasses()
+                    .flatMap(accessible -> consoleScopeGuard.visibleFields(accessible)
+                            .flatMap(operatorVisible -> doPreview(query, classFilter, operatorVisible)))));
+        });
+    }
+
+    private Mono<PermissionColumnPreviewView> doPreview(PermissionColumnPreviewQuery query, String classFilter,
+                                                        Map<String, Set<String>> operatorVisible) {
         return columnScopeResolver.loadSubjects(query.getUserId())
                 .flatMap(subjects -> loadRuleRows(classFilter)
+                        .filter(entity -> operatorVisible == null
+                                || operatorVisible.containsKey(trim(entity.getTargetClass())))
                         .collectList()
                         .flatMap(entities -> Mono.zip(loadSubjectProfile(subjects), loadSubjectNames(subjects, entities))
-                                .map(tuple -> build(subjects, tuple.getT1(), tuple.getT2(), entities))));
+                                .map(tuple -> build(subjects, tuple.getT1(), tuple.getT2(), entities, operatorVisible))));
     }
 
     private Flux<PermissionColumnRuleEntity> loadRuleRows(String classFilter) {
@@ -60,19 +78,21 @@ public class PermissionColumnPreviewService {
     private PermissionColumnPreviewView build(ColumnScopeResolver.UserSubjects subjects,
                                               PermissionColumnPreviewView.Subjects profile,
                                               SubjectNames names,
-                                              List<PermissionColumnRuleEntity> entities) {
+                                              List<PermissionColumnRuleEntity> entities,
+                                              Map<String, Set<String>> operatorVisible) {
         PermissionColumnPreviewView view = new PermissionColumnPreviewView();
         view.setUserId(subjects.userId());
         view.setUsername(subjects.username());
         view.setAdmin(subjects.admin());
         view.setSubjects(profile);
-        view.setItems(items(subjects, names, entities));
+        view.setItems(items(subjects, names, entities, operatorVisible));
         return view;
     }
 
     private List<PermissionColumnPreviewView.Item> items(ColumnScopeResolver.UserSubjects subjects,
                                                          SubjectNames names,
-                                                         List<PermissionColumnRuleEntity> entities) {
+                                                         List<PermissionColumnRuleEntity> entities,
+                                                         Map<String, Set<String>> operatorVisible) {
         Map<String, Map<ColumnRuleAction, List<PermissionColumnRuleEntity>>> byClassAction = new java.util.TreeMap<>();
         for (PermissionColumnRuleEntity entity : entities) {
             String className = entity.getTargetClass();
@@ -86,13 +106,15 @@ public class PermissionColumnPreviewService {
         }
         List<PermissionColumnPreviewView.Item> items = new ArrayList<>();
         byClassAction.forEach((className, byAction) -> {
+            Set<String> visible = operatorVisible == null ? null
+                    : operatorVisible.getOrDefault(className, Set.of());
             for (ColumnRuleAction action : List.of(ColumnRuleAction.READ, ColumnRuleAction.CREATE,
                     ColumnRuleAction.UPDATE)) {
                 List<PermissionColumnRuleEntity> rows = byAction.get(action);
                 if (rows == null || rows.isEmpty()) {
                     continue;
                 }
-                items.add(item(className, action, subjects, names, rows));
+                items.add(item(className, action, subjects, names, rows, visible));
             }
         });
         return items;
@@ -101,7 +123,8 @@ public class PermissionColumnPreviewService {
     private PermissionColumnPreviewView.Item item(String className, ColumnRuleAction action,
                                                   ColumnScopeResolver.UserSubjects subjects,
                                                   SubjectNames names,
-                                                  List<PermissionColumnRuleEntity> rows) {
+                                                  List<PermissionColumnRuleEntity> rows,
+                                                  Set<String> operatorVisible) {
         PermissionColumnPreviewView.Item item = new PermissionColumnPreviewView.Item();
         item.setTargetClass(className);
         item.setAction(action.name());
@@ -110,16 +133,17 @@ public class PermissionColumnPreviewService {
                 .filter(row -> columnScopeResolver.matches(columnScopeResolver.parseRule(row), subjects))
                 .sorted(Comparator.comparing(PermissionColumnRuleEntity::getId))
                 .toList();
-        item.setHits(hitRows.stream().map(row -> toHit(row, subjects, names)).toList());
+        item.setHits(hitRows.stream().map(row -> toHit(row, subjects, names, operatorVisible)).toList());
         Set<String> merged = new LinkedHashSet<>();
-        hitRows.forEach(row -> merged.addAll(columnScopeResolver.excludedFieldNames(row)));
+        hitRows.forEach(row -> merged.addAll(visibleOnly(columnScopeResolver.excludedFieldNames(row), operatorVisible)));
         item.setMergedExcluded(merged.stream().sorted().toList());
         return item;
     }
 
     private PermissionColumnPreviewView.Hit toHit(PermissionColumnRuleEntity entity,
                                                   ColumnScopeResolver.UserSubjects subjects,
-                                                  SubjectNames names) {
+                                                  SubjectNames names,
+                                                  Set<String> operatorVisible) {
         PermissionColumnPreviewView.Hit hit = new PermissionColumnPreviewView.Hit();
         hit.setRuleId(entity.getId());
         ColumnScopeResolver.ParsedRule rule = columnScopeResolver.parseRule(entity);
@@ -143,10 +167,21 @@ public class PermissionColumnPreviewService {
             reasons.add("人员:" + names.usernames().getOrDefault(subjects.userId(), subjects.username()));
         }
         hit.setReasons(reasons);
-        hit.setExcludedFields(columnScopeResolver.excludedFieldNames(entity).stream()
+        hit.setExcludedFields(visibleOnly(columnScopeResolver.excludedFieldNames(entity), operatorVisible).stream()
                 .sorted()
                 .toList());
         return hit;
+    }
+
+    private static List<String> visibleOnly(List<String> fieldNames, Set<String> operatorVisible) {
+        if (operatorVisible == null) {
+            return fieldNames;
+        }
+        return fieldNames.stream().filter(operatorVisible::contains).toList();
+    }
+
+    private static String trim(String value) {
+        return value == null ? null : value.trim();
     }
 
     private static ColumnRuleAction actionOrNull(String raw) {

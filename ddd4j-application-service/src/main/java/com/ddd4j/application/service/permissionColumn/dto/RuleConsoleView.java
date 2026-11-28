@@ -28,6 +28,8 @@ public class RuleConsoleView implements Serializable {
 
     private List<String> lockedFields;
 
+    private int hiddenFieldCount;
+
     private List<ActionConsole> actions;
 
     @Data

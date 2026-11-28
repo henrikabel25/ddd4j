@@ -9,6 +9,7 @@ import com.ddd4j.domain.user.SysUserDomainFactory;
 import com.ddd4j.domain.user.SysUserDomainRepository;
 import com.ddd4j.domain.user.UserId;
 import com.ddd4j.domain.user.WipeSysUserByIdsDomainService;
+import com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
@@ -32,7 +33,8 @@ class SysUserCommandServiceKeyMissingTest {
                 Mockito.mock(PasswordEncoder.class),
                 Mockito.mock(DeleteSysUserByIdDomainService.class),
                 Mockito.mock(RestoreSysUserByIdDomainService.class),
-                guard);
+                guard,
+                Mockito.mock(ReactiveRedisCacheHelper.class));
         SysUserCommand command = new SysUserCommand();
         command.setUsername("nobody");
 
