@@ -1,7 +1,8 @@
 package com.ddd4j.web;
 
 import com.ddd4j.application.service.auth.AuthUserService;
-import com.ddd4j.application.service.auth.dto.LoginUserQuery;
+import com.ddd4j.application.service.auth.crypto.LoginCryptoService;
+import com.ddd4j.application.service.auth.dto.LoginEncryptedQuery;
 import com.ddd4j.domain.util.ApiResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.validation.annotation.Validated;
@@ -15,9 +16,18 @@ public class AuthController {
 
     private final AuthUserService authUserService;
 
+    private final LoginCryptoService loginCryptoService;
+
     @PostMapping("/login")
-    public Mono<ApiResponse> login(@RequestBody @Validated Mono<LoginUserQuery> query) {
-        return ApiResponse.validated(query, authUserService::getToken);
+    public Mono<ApiResponse> login(@RequestBody @Validated Mono<LoginEncryptedQuery> query) {
+        return ApiResponse.validated(query,
+                encrypted -> loginCryptoService.decryptAndValidate(encrypted)
+                        .flatMap(authUserService::getToken));
+    }
+
+    @GetMapping("/login-key")
+    public Mono<ApiResponse> loginKey() {
+        return Mono.just(ApiResponse.success(loginCryptoService.getLoginKeyView()));
     }
 
     @PostMapping("/logout")
