@@ -28,6 +28,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.MessageSource;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +41,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -74,10 +76,12 @@ public class PermissionColumnRuleCommandService {
 
     private final ObjectMapper objectMapper;
 
+    private final MessageSource messageSource;
+
     private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {
     };
 
-    public Mono<String> refreshBaseline() {
+    public Mono<String> refreshBaseline(Locale locale) {
         return ReactiveSecurityUtils.getCurrentUserId()
                 .flatMap(ownerRoleChecker::hasOwnerRole)
                 .flatMap(isOwner -> {
@@ -85,8 +89,9 @@ public class PermissionColumnRuleCommandService {
                         return Mono.error(new AccessDeniedException("Only owner roles can refresh the column inventory"));
                     }
                     return columnInventoryScanner.refreshExclusive()
-                            .map(result -> "数据清单已刷新：View " + result.viewCount()
-                                    + " 个、Command " + result.commandCount() + " 个");
+                            .map(result -> messageSource.getMessage(
+                                    "message.permissionColumn.refreshBaseline.success",
+                                    new Object[]{result.viewCount(), result.commandCount()}, locale));
                 });
     }
 

@@ -91,7 +91,8 @@ class PermissionColumnRuleCommandServiceSaveTest {
         service = new PermissionColumnRuleCommandService(domainRepository, factory,
                 mock(DeletePermissionColumnRuleDomainService.class), mock(RestorePermissionColumnRuleDomainService.class),
                 wipeService, repository, cacheHelper, scanBaseline, fingerprint, ownerRoleChecker,
-                mock(ColumnInventoryScanner.class), consoleScopeGuard, objectMapper);
+                mock(ColumnInventoryScanner.class), consoleScopeGuard, objectMapper,
+                mock(org.springframework.context.MessageSource.class));
 
         when(scanBaseline.knownClassNames()).thenReturn(Set.of(VIEW));
         when(scanBaseline.scanned(VIEW)).thenReturn(Optional.of(new ScannedClass(VIEW, ScannedClass.Source.VIEW,

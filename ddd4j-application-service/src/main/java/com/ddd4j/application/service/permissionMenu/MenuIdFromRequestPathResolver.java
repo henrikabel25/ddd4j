@@ -57,7 +57,8 @@ public class MenuIdFromRequestPathResolver {
             return null;
         }
         if (parentIds.size() > 1) {
-            log.warn("接口路径 {} 归属 {} 个父节点，单值前提被破坏，按反查不到处理（不猜坐标）", api, parentIds.size());
+            log.warn("api {} belongs to {} parent nodes, single-parent premise broken, treated as unresolved (no coordinate guessing)",
+                    api, parentIds.size());
             return null;
         }
         return parentIds.iterator().next();

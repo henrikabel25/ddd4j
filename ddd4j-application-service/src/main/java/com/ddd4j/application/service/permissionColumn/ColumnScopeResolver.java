@@ -21,6 +21,8 @@ import com.ddd4j.infrastructure.persistence.r2dbc.SysRoleRepository;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
 import org.springframework.data.relational.core.query.Criteria;
 import org.springframework.data.relational.core.query.Query;
@@ -34,6 +36,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -74,6 +77,9 @@ public class ColumnScopeResolver {
     private final EntityGroupResolver entityGroupResolver;
 
     private final MenuScopeValidator menuScopeValidator;
+
+    @Autowired(required = false)
+    private MessageSource messageSource;
 
     public record UserSubjects(Long userId, String username, List<Long> roleIds, List<String> roleCodes,
                                Long deptId, List<Long> deptAncestorIds, List<Long> postIds, boolean admin) {
@@ -243,8 +249,8 @@ public class ColumnScopeResolver {
         for (PermissionColumnRuleEntity entity : entities) {
             String group = normalizeGroup(entity.getEntityGroup());
             if (group == null || entityGroupResolver.isOrphanGroup(group, derivedGroups)) {
-                log.debug("页面 {} 的规则 {} 归属实体组 {}（不在本页派生组集合中），按孤儿组忽略",
-                        entity.getMenuId(), entity.getId(), group);
+                log.debug(message("log.permissionColumn.scope.orphanGroup",
+                        entity.getMenuId(), entity.getId(), group));
                 continue;
             }
             rulesByGroup.computeIfAbsent(group, key -> new ArrayList<>()).add(parseRule(entity));
@@ -272,8 +278,8 @@ public class ColumnScopeResolver {
     private Mono<PageTarget> targetFromApi(String api) {
         return entityGroupResolver.resolveByApi(api)
                 .map(owner -> {
-                    log.debug("pageMenuId 非法或缺失，按 api {} 反查页面 {} 实体组 {} 解析（D7）",
-                            api, owner.pageId(), owner.entityGroup());
+                    log.debug(message("log.permissionColumn.scope.pageFallback",
+                            api, owner.pageId(), owner.entityGroup()));
                     return new PageTarget(owner.pageId(), owner.entityGroup());
                 });
     }
@@ -289,12 +295,12 @@ public class ColumnScopeResolver {
 
     private Mono<ColumnScopeResult> reloadAfterStaleCache(String key, UserSubjects subjects, PageTarget target,
                                                           String api) {
-        log.warn("缓存 {} 的值不是当前形态（旧 byApi 值或字段缺失），按缓存未命中回源重算并覆盖", key);
+        log.warn(message("log.permissionColumn.redis.staleShape", key));
         return loadPageScopes(subjects, target.pageId())
                 .flatMap(fresh -> reactiveRedisCacheHelper.setCache(key, fresh, CACHE_TTL)
                         .thenReturn(selectGroup(fresh, target, api))
                         .onErrorResume(e -> {
-                            log.warn("回算结果写回缓存失败，本次仍返回回算结果：key={}, cause={}", key, e.getMessage());
+                            log.warn(message("log.permissionColumn.redis.writeBackFailed", key, e.getMessage()));
                             return Mono.just(selectGroup(fresh, target, api));
                         }));
     }
@@ -376,8 +382,8 @@ public class ColumnScopeResolver {
                         .flatMap(subjects -> resolveRead(subjects, classNames)))
                 .defaultIfEmpty(ColumnScope.none())
                 .onErrorResume(e -> {
-                    log.warn("列权限读侧解析失败，本次全部可见（fail-open，C-3）：classes={}, cause={}",
-                            classNames, e.getMessage());
+                    log.warn(message("log.permissionColumn.scope.readFailedByClasses",
+                            classNames, e.getMessage()));
                     return Mono.just(ColumnScope.none());
                 });
     }
@@ -392,8 +398,8 @@ public class ColumnScopeResolver {
                 .collectMap(Map.Entry::getKey, Map.Entry::getValue)
                 .map(ColumnScope::of)
                 .onErrorResume(e -> {
-                    log.warn("列权限读侧解析失败，本次全部可见（fail-open，C-3）：userId={}, classes={}, cause={}",
-                            subjects.userId(), classNames, e.getMessage());
+                    log.warn(message("log.permissionColumn.scope.readFailedByUser",
+                            subjects.userId(), classNames, e.getMessage()));
                     return Mono.just(ColumnScope.none());
                 });
     }
@@ -449,8 +455,8 @@ public class ColumnScopeResolver {
                         .flatMap(subjects -> resolveWrite(subjects, commandType, action)))
                 .defaultIfEmpty(Set.of())
                 .onErrorResume(e -> {
-                    log.warn("列权限写侧解析失败，本次不改写命令（fail-open，C-3）：command={}, action={}, cause={}",
-                            commandType.getName(), action, e.getMessage());
+                    log.warn(message("log.permissionColumn.scope.writeFailedByAction",
+                            commandType.getName(), action, e.getMessage()));
                     return Mono.just(Set.of());
                 });
     }
@@ -461,10 +467,17 @@ public class ColumnScopeResolver {
         }
         return excludedFields(subjects, commandType.getName(), action)
                 .onErrorResume(e -> {
-                    log.warn("列权限写侧解析失败，本次不改写命令（fail-open，C-3）：userId={}, command={}, action={}, cause={}",
-                            subjects.userId(), commandType.getName(), action, e.getMessage());
+                    log.warn(message("log.permissionColumn.scope.writeFailedByUser",
+                            subjects.userId(), commandType.getName(), action, e.getMessage()));
                     return Mono.just(Set.of());
                 });
+    }
+
+    private String message(String key, Object... args) {
+        if (messageSource == null) {
+            return key;
+        }
+        return messageSource.getMessage(key, args, (Locale) null);
     }
 
     @Data

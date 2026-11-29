@@ -9,6 +9,8 @@ import com.ddd4j.infrastructure.persistence.r2dbc.PermissionRowRepository;
 import com.ddd4j.infrastructure.persistence.r2dbc.SysRoleRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
 import org.springframework.data.relational.core.query.Criteria;
 import org.springframework.data.relational.core.query.Query;
@@ -20,6 +22,7 @@ import reactor.core.publisher.Mono;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -37,6 +40,9 @@ public class MenuScopeValidator {
     private final SysRoleRepository sysRoleRepository;
 
     private final PermissionRowRepository permissionRowRepository;
+
+    @Autowired(required = false)
+    private MessageSource messageSource;
 
     public Mono<Boolean> isPageNode(Long menuId) {
         if (menuId == null) {
@@ -101,10 +107,9 @@ public class MenuScopeValidator {
                         return;
                     }
                     if (menuId == null) {
-                        log.debug("菜单归属校验未通过：menuId 缺失（该接口未登记在 sys_menu 按钮上，或归属不唯一）");
+                        log.debug(message("log.permissionMenu.scope.menuIdMissing"));
                     } else {
-                        log.warn("菜单归属校验未通过：menuId={} 不是存活页面节点（menu_type≠2）或当前用户在其上无 permission_row 授权行",
-                                menuId);
+                        log.warn(message("log.permissionMenu.scope.invalid", menuId));
                     }
                 });
     }
@@ -130,5 +135,12 @@ public class MenuScopeValidator {
                             .hasElements()
                             .defaultIfEmpty(false);
                 });
+    }
+
+    private String message(String key, Object... args) {
+        if (messageSource == null) {
+            return key;
+        }
+        return messageSource.getMessage(key, args, (Locale) null);
     }
 }

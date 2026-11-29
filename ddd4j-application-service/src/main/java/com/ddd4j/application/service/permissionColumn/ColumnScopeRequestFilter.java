@@ -2,11 +2,14 @@ package com.ddd4j.application.service.permissionColumn;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 
+import java.util.Locale;
 import java.util.Set;
 
 @Slf4j
@@ -20,6 +23,9 @@ public class ColumnScopeRequestFilter implements WebFilter {
     private final ScanBaseline scanBaseline;
 
     private final ColumnScopeResolver columnScopeResolver;
+
+    @Autowired(required = false)
+    private MessageSource messageSource;
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
@@ -38,9 +44,16 @@ public class ColumnScopeRequestFilter implements WebFilter {
                     }
                 })
                 .onErrorResume(e -> {
-                    log.warn("列权限作用域解析异常，本次响应不做任何屏蔽：path={}, cause={}", path, e.toString());
+                    log.warn(message("log.permissionColumn.scope.resolveError", path, e.toString()));
                     return Mono.empty();
                 })
                 .then(chain.filter(exchange));
+    }
+
+    private String message(String key, Object... args) {
+        if (messageSource == null) {
+            return key;
+        }
+        return messageSource.getMessage(key, args, (Locale) null);
     }
 }

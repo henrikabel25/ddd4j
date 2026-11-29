@@ -6,8 +6,12 @@ import com.ddd4j.infrastructure.persistence.entity.PermissionColumnRuleEntity;
 import com.ddd4j.infrastructure.persistence.r2dbc.PermissionColumnRuleRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
+
+import java.util.Locale;
 
 @Slf4j
 @Service
@@ -17,6 +21,9 @@ public class StaleRulesCommandService {
     private final PermissionColumnRuleRepository repository;
     private final ScanBaseline scanBaseline;
 
+    @Autowired(required = false)
+    private MessageSource messageSource;
+
     public Mono<Void> deleteStaleRules(String targetClass) {
         if (scanBaseline.knownClassNames().contains(targetClass)) {
             return Mono.error(new PermissionColumnTargetClassInvalidException(targetClass));
@@ -24,7 +31,7 @@ public class StaleRulesCommandService {
 
         return ReactiveSecurityUtils.getCurrentUser()
                 .flatMap(authUser -> {
-                    log.info("删除失效规则：targetClass={}, operator={}", targetClass, authUser.getUsername());
+                    log.info(message("log.permissionColumn.stale.deleted", targetClass, authUser.getUsername()));
                     return repository.findByTargetClassAndDeleteStatus(targetClass, false)
                             .flatMap(repository::delete)
                             .then();
@@ -42,7 +49,8 @@ public class StaleRulesCommandService {
 
         return ReactiveSecurityUtils.getCurrentUser()
                 .flatMap(authUser -> {
-                    log.info("迁移失效规则：{} → {}, operator={}", oldTargetClass, newTargetClass, authUser.getUsername());
+                    log.info(message("log.permissionColumn.stale.migrated", oldTargetClass, newTargetClass,
+                            authUser.getUsername()));
                     return repository.findByTargetClassAndDeleteStatus(oldTargetClass, false)
                             .flatMap(rule -> {
                                 rule.setTargetClass(newTargetClass);
@@ -50,5 +58,12 @@ public class StaleRulesCommandService {
                             })
                             .then();
                 });
+    }
+
+    private String message(String key, Object... args) {
+        if (messageSource == null) {
+            return key;
+        }
+        return messageSource.getMessage(key, args, (Locale) null);
     }
 }

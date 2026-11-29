@@ -17,6 +17,8 @@ import com.ddd4j.infrastructure.persistence.entity.PermissionColumnRuleEntity;
 import com.ddd4j.infrastructure.persistence.r2dbc.PermissionColumnRuleRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
 import org.springframework.data.relational.core.query.Criteria;
 import org.springframework.data.relational.core.query.Query;
@@ -29,6 +31,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -59,6 +62,9 @@ public class PermissionColumnRuleQueryService {
     private final OwnerRoleChecker ownerRoleChecker;
 
     private final ColumnConsoleScopeGuard consoleScopeGuard;
+
+    @Autowired(required = false)
+    private MessageSource messageSource;
 
     public Mono<RuleConsoleView> ruleConsole(String targetClass) {
         String className = ColumnRuleCoordinate.requireClassName(targetClass);
@@ -269,7 +275,7 @@ public class PermissionColumnRuleQueryService {
         try {
             return objectMapper.readValue(json, LONG_LIST);
         } catch (JsonProcessingException ex) {
-            log.warn("列权限规则主体列不是合法 JSON 数组，列表按空处理：{}", json, ex);
+            log.warn(message("log.permissionColumn.rule.subjectJsonInvalid", json), ex);
             return List.of();
         }
     }
@@ -281,8 +287,15 @@ public class PermissionColumnRuleQueryService {
         try {
             return objectMapper.readValue(json, STRING_LIST);
         } catch (JsonProcessingException ex) {
-            log.warn("列权限规则屏蔽清单不是合法 JSON 数组，列表按空处理：{}", json, ex);
+            log.warn(message("log.permissionColumn.rule.excludedJsonInvalid", json), ex);
             return List.of();
         }
+    }
+
+    private String message(String key, Object... args) {
+        if (messageSource == null) {
+            return key;
+        }
+        return messageSource.getMessage(key, args, (Locale) null);
     }
 }

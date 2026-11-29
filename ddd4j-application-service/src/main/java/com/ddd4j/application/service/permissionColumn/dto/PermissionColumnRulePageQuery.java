@@ -10,9 +10,9 @@ import java.io.Serializable;
 @Data
 public class PermissionColumnRulePageQuery extends PermissionColumnRuleQuery implements Serializable {
 
-    @NotNull(message = "pageNum不能为空")
+    @NotNull(message = "pageNum can not be null")
     private Integer pageNum;
 
-    @NotNull(message = "pageSize不能为空")
+    @NotNull(message = "pageSize can not be null")
     private Integer pageSize;
 }

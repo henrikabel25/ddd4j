@@ -14,6 +14,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.context.MessageSource;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.core.context.SecurityContext;
@@ -21,6 +22,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
+import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -36,11 +38,17 @@ class RefreshBaselineOwnerGateTest {
     private OwnerRoleChecker ownerRoleChecker;
     private ColumnInventoryScanner scanner;
     private PermissionColumnRuleCommandService service;
+    private MessageSource messageSource;
 
     @BeforeEach
     void wireMocks() {
         ownerRoleChecker = mock(OwnerRoleChecker.class);
         scanner = mock(ColumnInventoryScanner.class);
+        messageSource = mock(MessageSource.class);
+        when(messageSource.getMessage(any(), any(), any())).thenAnswer(invocation -> {
+            Object[] args = invocation.getArgument(1);
+            return "Column permission inventory refreshed: View " + args[0] + ", Command " + args[1];
+        });
         service = new PermissionColumnRuleCommandService(
                 mock(PermissionColumnRuleDomainRepository.class),
                 mock(PermissionColumnRuleDomainFactory.class),
@@ -54,13 +62,14 @@ class RefreshBaselineOwnerGateTest {
                 ownerRoleChecker,
                 scanner,
                 mock(ColumnConsoleScopeGuard.class),
-                new ObjectMapper());
+                new ObjectMapper(),
+                messageSource);
     }
 
     @Test
     void unauthenticatedShouldDeny() {
         AccessDeniedException ex = assertThrows(AccessDeniedException.class,
-                () -> service.refreshBaseline().block());
+                () -> service.refreshBaseline(Locale.ENGLISH).block());
         assertEquals("No authenticated user", ex.getMessage());
         verify(scanner, never()).refreshExclusive();
     }
@@ -69,7 +78,7 @@ class RefreshBaselineOwnerGateTest {
     void nonOwnerShouldDeny() {
         when(ownerRoleChecker.hasOwnerRole(any())).thenReturn(Mono.just(false));
         AccessDeniedException ex = assertThrows(AccessDeniedException.class,
-                () -> withSecurityContext(service.refreshBaseline()));
+                () -> withSecurityContext(service.refreshBaseline(Locale.ENGLISH)));
         assertTrue(ex.getMessage().contains("owner"), "message should mention owner: " + ex.getMessage());
         verify(scanner, never()).refreshExclusive();
     }
@@ -80,7 +89,7 @@ class RefreshBaselineOwnerGateTest {
         when(ownerRoleChecker.hasOwnerRole(any())).thenReturn(Mono.just(true));
         when(scanner.refreshExclusive()).thenReturn(Mono.just(stubResult));
 
-        String result = withSecurityContext(service.refreshBaseline());
+        String result = withSecurityContext(service.refreshBaseline(Locale.ENGLISH));
         assertTrue(result.contains("View 0"), "result should mention view count: " + result);
         verify(scanner).refreshExclusive();
     }

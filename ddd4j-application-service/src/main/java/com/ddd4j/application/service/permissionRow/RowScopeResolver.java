@@ -18,6 +18,8 @@ import com.ddd4j.infrastructure.persistence.r2dbc.PermissionScopeRepository;
 import com.ddd4j.infrastructure.persistence.r2dbc.SysRoleRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
 import org.springframework.data.relational.core.query.Criteria;
 import org.springframework.data.relational.core.query.Query;
@@ -31,6 +33,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -62,6 +65,9 @@ public class RowScopeResolver {
 
     private final MenuScopeValidator menuScopeValidator;
 
+    @Autowired(required = false)
+    private MessageSource messageSource;
+
     public Mono<RowScopeResult> resolve(String targetClass) {
         return ReactiveSecurityUtils.getCurrentUser()
                 .flatMap(authUser -> resolve(authUser, targetClass))
@@ -74,7 +80,7 @@ public class RowScopeResolver {
             return loadCached(authUser, targetClass);
         }
         if (targetClass == null || targetClass.isBlank()) {
-            log.warn("行范围解析：targetClass 缺失，返回空结果");
+            log.warn(message("log.permissionRow.scope.targetClassMissing"));
             return Mono.just(RowScopeResult.empty());
         }
         return loadCached(authUser, targetClass);
@@ -296,5 +302,12 @@ public class RowScopeResolver {
             criteria = criteria.or(field).is(iterator.next());
         }
         return criteria;
+    }
+
+    private String message(String key, Object... args) {
+        if (messageSource == null) {
+            return key;
+        }
+        return messageSource.getMessage(key, args, (Locale) null);
     }
 }

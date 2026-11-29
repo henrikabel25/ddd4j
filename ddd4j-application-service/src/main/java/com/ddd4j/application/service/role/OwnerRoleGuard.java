@@ -8,10 +8,13 @@ import com.ddd4j.infrastructure.persistence.r2dbc.SysUserRepository;
 import com.ddd4j.infrastructure.persistence.r2dbc.SysUserRoleRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
+import java.util.Locale;
 
 @Slf4j
 @Component
@@ -21,6 +24,9 @@ public class OwnerRoleGuard {
     private final SysRoleRepository sysRoleRepository;
     private final SysUserRoleRepository sysUserRoleRepository;
     private final SysUserRepository sysUserRepository;
+
+    @Autowired(required = false)
+    private MessageSource messageSource;
 
     public Mono<Void> guard(List<Long> roleIdsBeingRemoved) {
         if (roleIdsBeingRemoved == null || roleIdsBeingRemoved.isEmpty()) {
@@ -46,7 +52,7 @@ public class OwnerRoleGuard {
                     long remainingOwnerRoles = totalOwnerRoles - ownerRoleIdsBeingRemoved.size();
 
                     if (remainingOwnerRoles == 0) {
-                        log.warn("最后 owner 保护：尝试删除所有 {} 个 owner 角色，拒绝操作", totalOwnerRoles);
+                        log.warn(message("log.role.lastOwner.all", totalOwnerRoles));
                         return Mono.error(new LastOwnerProtectionException());
                     }
 
@@ -65,25 +71,32 @@ public class OwnerRoleGuard {
                                         .collectList()
                                         .flatMap(userIds -> {
                                             if (userIds.isEmpty()) {
-                                                log.warn("最后 owner 保护：剩余 {} 个 owner 角色没有任何用户关联，拒绝操作",
-                                                        remainingOwnerRoleIds.size());
+                                                log.warn(message("log.role.lastOwner.noUsers",
+                                                        remainingOwnerRoleIds.size()));
                                                 return Mono.error(new LastOwnerProtectionException());
                                             }
 
                                             return sysUserRepository.countByLockStatusFalseAndDeleteStatusFalseAndIdIn(userIds)
                                                     .flatMap(enabledUserCount -> {
                                                         if (enabledUserCount == 0) {
-                                                            log.warn("最后 owner 保护：剩余 {} 个 owner 角色的所有 {} 个用户均被禁用，拒绝操作",
-                                                                    remainingOwnerRoleIds.size(), userIds.size());
+                                                            log.warn(message("log.role.lastOwner.allDisabled",
+                                                                    remainingOwnerRoleIds.size(), userIds.size()));
                                                             return Mono.error(new LastOwnerProtectionException());
                                                         }
 
-                                                        log.debug("最后 owner 保护检查通过：剩余 {} 个 owner 角色，{} 个启用用户",
-                                                                remainingOwnerRoleIds.size(), enabledUserCount);
+                                                        log.debug(message("log.role.lastOwner.passed",
+                                                                remainingOwnerRoleIds.size(), enabledUserCount));
                                                         return Mono.empty();
                                                     });
                                         });
                             });
                 });
+    }
+
+    private String message(String key, Object... args) {
+        if (messageSource == null) {
+            return key;
+        }
+        return messageSource.getMessage(key, args, (Locale) null);
     }
 }

@@ -112,7 +112,7 @@ public class PermissionColumnRuleController {
     }
 
     @PostMapping("/refreshBaseline")
-    public Mono<ApiResponse> refreshBaseline() {
-        return ApiResponse.ok(commandService.refreshBaseline());
+    public Mono<ApiResponse> refreshBaseline(java.util.Locale locale) {
+        return ApiResponse.ok(commandService.refreshBaseline(locale));
     }
 }

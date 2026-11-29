@@ -3,6 +3,8 @@ package com.ddd4j.application.service.permissionColumn;
 import com.ddd4j.infrastructure.persistence.entity.SysMenuEntity;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
 import org.springframework.data.relational.core.query.Criteria;
 import org.springframework.data.relational.core.query.Query;
@@ -15,6 +17,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -34,6 +37,9 @@ public class EntityGroupResolver {
     private static final char PERMISSION_SEPARATOR = ':';
 
     private final R2dbcEntityTemplate r2dbcEntityTemplate;
+
+    @Autowired(required = false)
+    private MessageSource messageSource;
 
     public record PageGroup(String entityGroup, Set<String> apis) {
     }
@@ -114,8 +120,8 @@ public class EntityGroupResolver {
                         }
                         String existing = index.putIfAbsent(api, group);
                         if (existing != null && !existing.equals(group)) {
-                            log.warn("api {} 在本页同时归属实体组 {} 与 {}（E3 实测应为单值），按按钮 id 取先到者",
-                                    api, existing, group);
+                            log.warn(message("log.permissionColumn.entityGroup.multiGroup",
+                                    api, existing, group));
                         }
                     }
                     return index;
@@ -141,7 +147,7 @@ public class EntityGroupResolver {
                             .filter(Objects::nonNull)
                             .collect(Collectors.toCollection(LinkedHashSet::new));
                     if (pageIds.size() != 1) {
-                        log.warn("api {} 归属跨 {} 个页面，E3 单值前提被破坏，按反查不到处理", normalized, pageIds.size());
+                        log.warn(message("log.permissionColumn.entityGroup.multiPage", normalized, pageIds.size()));
                         return Mono.empty();
                     }
                     Long pageId = pageIds.iterator().next();
@@ -193,5 +199,12 @@ public class EntityGroupResolver {
         return buttons.stream()
                 .sorted(Comparator.comparing(SysMenuEntity::getId, Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
+    }
+
+    private String message(String key, Object... args) {
+        if (messageSource == null) {
+            return key;
+        }
+        return messageSource.getMessage(key, args, (Locale) null);
     }
 }

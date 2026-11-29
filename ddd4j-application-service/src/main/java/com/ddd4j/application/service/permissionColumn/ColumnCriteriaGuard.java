@@ -3,12 +3,15 @@ package com.ddd4j.application.service.permissionColumn;
 import com.ddd4j.domain.permissionColumn.exception.PermissionColumnCriteriaLockedException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -21,13 +24,16 @@ public class ColumnCriteriaGuard {
 
     private final ScanBaseline scanBaseline;
 
+    @Autowired(required = false)
+    private MessageSource messageSource;
+
     public static Map<String, Object> conditions(Object... nameValuePairs) {
         Map<String, Object> conditions = new LinkedHashMap<>();
         if (nameValuePairs == null) {
             return conditions;
         }
         if (nameValuePairs.length % 2 != 0) {
-            log.warn("column criteria conditions 参数不是成对的，按空条件处理: length={}", nameValuePairs.length);
+            log.warn("column criteria conditions are not name/value pairs, treated as empty: length={}", nameValuePairs.length);
             return conditions;
         }
         for (int i = 0; i + 1 < nameValuePairs.length; i += 2) {
@@ -54,8 +60,8 @@ public class ColumnCriteriaGuard {
                     }
                     for (String field : submitted) {
                         if (!struct.contains(field) && scope.isHidden(viewClass, field)) {
-                            log.warn("column criteria denied: 字段 {}#{} 被屏蔽却当了查询条件, value={}",
-                                    viewClass.getSimpleName(), field, conditions.get(field));
+                            log.warn(message("log.permissionColumn.criteria.denied",
+                                    viewClass.getSimpleName(), field, conditions.get(field)));
                             return Mono.error(new PermissionColumnCriteriaLockedException(field));
                         }
                     }
@@ -72,6 +78,13 @@ public class ColumnCriteriaGuard {
             }
         });
         return names;
+    }
+
+    private String message(String key, Object... args) {
+        if (messageSource == null) {
+            return key;
+        }
+        return messageSource.getMessage(key, args, (Locale) null);
     }
 
     private static boolean isUnsubmitted(Object value) {

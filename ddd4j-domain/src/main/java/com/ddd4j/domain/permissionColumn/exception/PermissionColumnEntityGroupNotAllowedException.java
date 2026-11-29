@@ -14,7 +14,7 @@ public class PermissionColumnEntityGroupNotAllowedException extends DomainExcept
 
     private static String join(Collection<String> allowedGroups) {
         if (allowedGroups == null || allowedGroups.isEmpty()) {
-            return "（该页当前无实体组）";
+            return "[]";
         }
         return allowedGroups.stream().sorted().collect(Collectors.joining(", ", "[", "]"));
     }

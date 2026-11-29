@@ -8,9 +8,12 @@ import com.ddd4j.domain.permissionColumn.PermissionColumnRuleBasicInfo;
 import com.ddd4j.infrastructure.persistence.entity.PermissionColumnRuleEntity;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Locale;
 
 @Slf4j
 @Component
@@ -21,6 +24,9 @@ public class RuleSubjectFingerprint {
     };
 
     private final ObjectMapper objectMapper;
+
+    @Autowired(required = false)
+    private MessageSource messageSource;
 
     public String of(PermissionColumnRuleEntity row) {
         return PermissionColumnRuleBasicInfo.subjectKeyOf(readIds(row.getRoleIds()), readIds(row.getDeptIds()),
@@ -59,8 +65,15 @@ public class RuleSubjectFingerprint {
             List<Long> ids = objectMapper.readValue(json, LONG_LIST);
             return ids == null ? List.of() : ids;
         } catch (JsonProcessingException | RuntimeException ex) {
-            log.warn("列权限规则主体列不是合法 JSON 数组，按无主体折算：{}", json, ex);
+            log.warn(message("log.permissionColumn.rule.subjectJsonInvalidFingerprint", json), ex);
             return List.of();
         }
+    }
+
+    private String message(String key, Object... args) {
+        if (messageSource == null) {
+            return key;
+        }
+        return messageSource.getMessage(key, args, (Locale) null);
     }
 }

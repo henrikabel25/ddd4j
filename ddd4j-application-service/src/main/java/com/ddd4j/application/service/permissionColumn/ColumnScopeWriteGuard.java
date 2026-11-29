@@ -6,11 +6,14 @@ import com.ddd4j.domain.permissionColumn.exception.PermissionColumnFieldLockedEx
 import com.ddd4j.domain.menu.exception.MenuPermissionDeniedException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 
@@ -22,6 +25,9 @@ public class ColumnScopeWriteGuard {
     private final ColumnScopeResolver columnScopeResolver;
     private final ScanBaseline scanBaseline;
 
+    @Autowired(required = false)
+    private MessageSource messageSource;
+
     public Mono<Void> guardCreate(Class<?> commandType, Object command) {
         if (commandType == null || command == null) {
             return Mono.empty();
@@ -31,7 +37,7 @@ public class ColumnScopeWriteGuard {
                 .doOnNext(hidden -> {
                     if (!hidden.isEmpty()) {
                         ColumnFieldIntrospector.stripHidden(command, hidden);
-                        log.debug("column scope create 忽略屏蔽字段提交值: {} {}", commandType.getSimpleName(), hidden);
+                        log.debug(message("log.permissionColumn.write.createIgnored", commandType.getSimpleName(), hidden));
                     }
                 })
                 .then();
@@ -54,8 +60,7 @@ public class ColumnScopeWriteGuard {
     private Mono<Void> guardUpdateNow(Class<?> commandType, Object command, Object oldDomain) {
         requireConfirmedFields(commandType, command);
         if (oldDomain == null) {
-            log.warn("column scope update 没有旧领域对象可比对（oldDomain=null），跳过三态, commandType={}",
-                    commandType.getSimpleName());
+            log.warn(message("log.permissionColumn.write.noOldDomain", commandType.getSimpleName()));
             return Mono.empty();
         }
         Set<String> struct = structFields(commandType);
@@ -66,8 +71,8 @@ public class ColumnScopeWriteGuard {
                     }
                     Set<String> guarded = withoutStructFields(struct, hidden);
                     if (!hasWritableBusinessField(command, struct, guarded)) {
-                        log.warn("column scope write denied: 命令内业务字段全在屏蔽集（{}），拒绝整条 update, commandType={}",
-                                hidden, commandType.getSimpleName());
+                        log.warn(message("log.permissionColumn.write.allHidden",
+                                hidden, commandType.getSimpleName()));
                         return Mono.error(new MenuPermissionDeniedException());
                     }
                     for (String field : guarded) {
@@ -92,18 +97,18 @@ public class ColumnScopeWriteGuard {
         }
         if (ColumnFieldIntrospector.isUnsubmitted(submitted, fieldType)) {
             ColumnFieldIntrospector.backfillOne(command, oldDomain, field);
-            log.debug("column scope update 分支①（未提交）回填旧值: {}#{}", commandType.getSimpleName(), field);
+            log.debug(message("log.permissionColumn.write.backfill", commandType.getSimpleName(), field));
             return null;
         }
         Object oldValue = ColumnFieldIntrospector.oldValue(oldDomain, field, fieldType);
         if (oldValue != ColumnFieldIntrospector.ABSENT
                 && Objects.equals(ColumnFieldIntrospector.canonical(submitted), ColumnFieldIntrospector.canonical(oldValue))) {
-            log.debug("column scope update 分支②（同值）放行: {}#{}", commandType.getSimpleName(), field);
+            log.debug(message("log.permissionColumn.write.unchanged", commandType.getSimpleName(), field));
             return null;
         }
-        log.warn("column scope write denied: 字段 {}#{} 被叉且提交值与旧值不同，拒绝, submitted={}, old={}",
+        log.warn(message("log.permissionColumn.write.denied",
                 commandType.getSimpleName(), field, ColumnFieldIntrospector.canonical(submitted),
-                oldValue == ColumnFieldIntrospector.ABSENT ? "<无同名旧字段>" : ColumnFieldIntrospector.canonical(oldValue));
+                oldValue == ColumnFieldIntrospector.ABSENT ? "<no old field with the same name>" : ColumnFieldIntrospector.canonical(oldValue)));
         return Mono.error(new PermissionColumnFieldLockedException(field));
     }
 
@@ -148,5 +153,12 @@ public class ColumnScopeWriteGuard {
 
     private Set<String> structFields(Class<?> commandType) {
         return scanBaseline.scanned(commandType).map(ScannedClass::structFields).orElse(Set.of());
+    }
+
+    private String message(String key, Object... args) {
+        if (messageSource == null) {
+            return key;
+        }
+        return messageSource.getMessage(key, args, (Locale) null);
     }
 }
