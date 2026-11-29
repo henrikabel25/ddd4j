@@ -170,15 +170,15 @@ services:
     command: ["--spring.config.additional-location=file:/app/secrets.yml"]
     environment:
       SPRING_PROFILES_ACTIVE: prod
-      # 127.0.0.1 inside the container points to the container itself,
-      # so the MySQL/Redis addresses must be overridden explicitly
-      SPRING_R2DBC_URL: r2dbc:pool:mysql://<mysql-host>:3306/<database>
-      SPRING_R2DBC_USERNAME: <db-user>
-      SPRING_R2DBC_PASSWORD: <db-password>
-      SPRING_DATA_REDIS_HOST: <redis-host>
-      SPRING_DATA_REDIS_PASSWORD: <redis-password>
-      SPRING_DATA_REDIS_DATABASE: 0
 ```
+
+The database and Redis endpoints are taken from `application-prod.yml` as-is.
+Keep in mind that `127.0.0.1` inside a container refers to the container
+itself: if MySQL/Redis run on the Docker host, either run this service with
+`network_mode: host` (Linux) or add
+`extra_hosts: ["host.docker.internal:host-gateway"]` and point the configured
+addresses at `host.docker.internal`. Override `SPRING_R2DBC_URL` /
+`SPRING_DATA_REDIS_HOST` only if the deployment topology requires it.
 
 #### 5. Start and verify
 
