@@ -61,7 +61,7 @@ class ColumnCriteriaGuardTest {
         StepVerifier.create(guard.rejectIfHidden(ProbeView.class,
                         ColumnCriteriaGuard.conditions("phone", "138")))
                 .expectErrorSatisfies(error -> {
-                    assertEquals(1207, ((PermissionColumnCriteriaLockedException) error).getCode());
+                    assertEquals(1980, ((PermissionColumnCriteriaLockedException) error).getCode());
                     assertEquals("phone", ((PermissionColumnCriteriaLockedException) error).getField());
                 })
                 .verify();

@@ -3,6 +3,8 @@ package com.ddd4j.application.service.auth.crypto;
 import com.ddd4j.application.service.auth.dto.LoginEncryptedQuery;
 import com.ddd4j.application.service.auth.dto.LoginUserQuery;
 import com.ddd4j.domain.DomainException;
+import com.ddd4j.domain.auth.exception.LoginCryptoKidInvalidException;
+import com.ddd4j.domain.auth.exception.LoginCryptoPrivateKeyInvalidException;
 import com.ddd4j.domain.auth.exception.LoginKeyNotFoundException;
 import com.ddd4j.domain.auth.exception.LoginRequestInvalidException;
 import com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper;
@@ -11,7 +13,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.context.MessageSource;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -27,11 +28,9 @@ import java.security.SecureRandom;
 import java.security.spec.MGF1ParameterSpec;
 import java.time.Duration;
 import java.util.Base64;
-import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -52,8 +51,6 @@ class LoginCryptoServiceTest {
 
     private LoginCryptoProperties properties;
 
-    private MessageSource messageSource;
-
     private LoginCryptoKeyLoader keyLoader;
 
     private LoginNonceStore nonceStore;
@@ -69,17 +66,13 @@ class LoginCryptoServiceTest {
 
     @BeforeEach
     void setUp() {
-        messageSource = mock(MessageSource.class);
-        when(messageSource.getMessage(anyString(), any(), any(Locale.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
         properties = new LoginCryptoProperties();
         properties.setKid(KID);
         properties.setPrivateKey(Base64.getEncoder().encodeToString(keyPair.getPrivate().getEncoded()));
         properties.setTsWindowSeconds(120);
         properties.setNonceTtlSeconds(120);
 
-        keyLoader = new LoginCryptoKeyLoader(properties, messageSource);
+        keyLoader = new LoginCryptoKeyLoader(properties);
         keyLoader.load();
 
         nonceStore = mock(LoginNonceStore.class);
@@ -174,27 +167,29 @@ class LoginCryptoServiceTest {
     }
 
     @Test
-    @DisplayName("缺少 kid 的配置应启动失败，报错文案来自 i18n")
+    @DisplayName("缺少 kid 的配置应启动失败，抛 1007")
     void shouldFailFastOnBlankKid() {
         LoginCryptoProperties invalid = new LoginCryptoProperties();
         invalid.setKid("");
         invalid.setPrivateKey(properties.getPrivateKey());
 
-        LoginCryptoKeyLoader loader = new LoginCryptoKeyLoader(invalid, messageSource);
-        IllegalStateException e = assertThrows(IllegalStateException.class, loader::load);
-        assertEquals("error.login.crypto.kid.invalid", e.getMessage());
+        LoginCryptoKeyLoader loader = new LoginCryptoKeyLoader(invalid);
+        LoginCryptoKidInvalidException e = assertThrows(LoginCryptoKidInvalidException.class, loader::load);
+        assertEquals(1007, e.getCode());
+        assertEquals("error.login.crypto.kid.invalid", e.getMessageKey());
     }
 
     @Test
-    @DisplayName("非 PKCS#8 私钥配置应启动失败，报错文案来自 i18n")
+    @DisplayName("非 PKCS#8 私钥配置应启动失败，抛 1009")
     void shouldFailFastOnUnparseableKey() {
         LoginCryptoProperties invalid = new LoginCryptoProperties();
         invalid.setKid(KID);
         invalid.setPrivateKey("not-a-key");
 
-        LoginCryptoKeyLoader loader = new LoginCryptoKeyLoader(invalid, messageSource);
-        IllegalStateException e = assertThrows(IllegalStateException.class, loader::load);
-        assertEquals("error.login.crypto.privateKey.invalid", e.getMessage());
+        LoginCryptoKeyLoader loader = new LoginCryptoKeyLoader(invalid);
+        LoginCryptoPrivateKeyInvalidException e = assertThrows(LoginCryptoPrivateKeyInvalidException.class, loader::load);
+        assertEquals(1009, e.getCode());
+        assertEquals("error.login.crypto.privateKey.invalid", e.getMessageKey());
     }
 
     @Test

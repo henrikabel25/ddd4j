@@ -128,7 +128,7 @@ class ColumnScopeWriteGuardTest {
         StepVerifier.create(guard.guardUpdate(ProbeCommand.class, command, new ProbeDomain()))
                 .expectErrorSatisfies(error -> {
                     PermissionColumnFieldLockedException e = (PermissionColumnFieldLockedException) error;
-                    assertEquals(1207, e.getCode());
+                    assertEquals(1979, e.getCode());
                     assertEquals("error.permissionColumn.fieldLocked", e.getMessageKey());
                     assertEquals("phone", e.getField());
                     assertTrue(List.of(e.getArgs()).contains("phone"));

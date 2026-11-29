@@ -5,21 +5,14 @@ import com.ddd4j.domain.util.ErrorCode;
 
 public class PermissionColumnFieldLockedException extends DomainException {
 
-    private static final String MESSAGE_KEY = "error.permissionColumn.fieldLocked";
-
     private final String field;
 
     public PermissionColumnFieldLockedException(String field) {
-        super(ErrorCode.MENU_PERMISSION_DENIED, field);
+        super(ErrorCode.PERMISSION_COLUMN_FIELD_LOCKED, field);
         this.field = field;
     }
 
     public String getField() {
         return field;
-    }
-
-    @Override
-    public String getMessageKey() {
-        return MESSAGE_KEY;
     }
 }

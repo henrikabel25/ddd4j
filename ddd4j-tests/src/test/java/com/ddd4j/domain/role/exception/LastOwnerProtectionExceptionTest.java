@@ -14,9 +14,9 @@ class LastOwnerProtectionExceptionTest {
     }
 
     @Test
-    void errorCodeShouldBe1207() {
+    void errorCodeShouldBe1105() {
         LastOwnerProtectionException ex = new LastOwnerProtectionException();
-        assertEquals(1207, ex.getCode());
+        assertEquals(1105, ex.getCode());
     }
 
     @Test

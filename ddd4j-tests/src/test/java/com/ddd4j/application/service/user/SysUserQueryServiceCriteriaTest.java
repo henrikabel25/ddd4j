@@ -39,7 +39,7 @@ class SysUserQueryServiceCriteriaTest {
         query.setPageSize(10);
 
         StepVerifier.create(service.index(1751801727046000L, query))
-                .expectErrorSatisfies(error -> assertEquals(1207,
+                .expectErrorSatisfies(error -> assertEquals(1980,
                         ((PermissionColumnCriteriaLockedException) error).getCode()))
                 .verify();
 

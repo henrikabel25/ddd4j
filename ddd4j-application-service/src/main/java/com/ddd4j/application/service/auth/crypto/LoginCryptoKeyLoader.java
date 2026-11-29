@@ -1,9 +1,14 @@
 package com.ddd4j.application.service.auth.crypto;
 
+import com.ddd4j.domain.auth.exception.LoginCryptoKidInvalidException;
+import com.ddd4j.domain.auth.exception.LoginCryptoPrivateKeyInvalidException;
+import com.ddd4j.domain.auth.exception.LoginCryptoPrivateKeyMissingException;
+import com.ddd4j.domain.auth.exception.LoginCryptoPrivateKeyNotCrtException;
+import com.ddd4j.domain.auth.exception.LoginCryptoPrivateKeyWeakException;
+import com.ddd4j.domain.auth.exception.LoginCryptoPublicKeyDeriveFailedException;
 import jakarta.annotation.PostConstruct;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Component;
 
 import java.security.KeyFactory;
@@ -13,19 +18,16 @@ import java.security.interfaces.RSAPublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.RSAPublicKeySpec;
 import java.util.Base64;
-import java.util.Locale;
 
 /**
  * Loads and validates the login crypto key material at startup.
- * Any problem fails the application boot with an i18n message instead of a runtime surprise.
+ * Any problem fails the application boot with a typed domain exception keyed by ErrorCode.
  */
 @Component
 @RequiredArgsConstructor
 public class LoginCryptoKeyLoader {
 
     private final LoginCryptoProperties properties;
-
-    private final MessageSource messageSource;
 
     @Getter
     private RSAPrivateKey privateKey;
@@ -37,11 +39,11 @@ public class LoginCryptoKeyLoader {
     public void load() {
         String kid = properties.getKid();
         if (kid == null || kid.isBlank() || kid.length() > 64) {
-            throw fail("error.login.crypto.kid.invalid");
+            throw new LoginCryptoKidInvalidException();
         }
         String encoded = properties.getPrivateKey();
         if (encoded == null || encoded.isBlank()) {
-            throw fail("error.login.crypto.privateKey.missing");
+            throw new LoginCryptoPrivateKeyMissingException();
         }
         RSAPrivateKey parsed;
         try {
@@ -49,26 +51,22 @@ public class LoginCryptoKeyLoader {
             parsed = (RSAPrivateKey) KeyFactory.getInstance("RSA")
                     .generatePrivate(new PKCS8EncodedKeySpec(der));
         } catch (Exception e) {
-            throw fail("error.login.crypto.privateKey.invalid");
+            throw new LoginCryptoPrivateKeyInvalidException();
         }
         if (parsed.getModulus().bitLength() < 2048) {
-            throw fail("error.login.crypto.privateKey.weak");
+            throw new LoginCryptoPrivateKeyWeakException();
         }
         if (!(parsed instanceof RSAPrivateCrtKey crtKey)) {
-            throw fail("error.login.crypto.privateKey.notCrt");
+            throw new LoginCryptoPrivateKeyNotCrtException();
         }
         RSAPublicKey derived;
         try {
             derived = (RSAPublicKey) KeyFactory.getInstance("RSA")
                     .generatePublic(new RSAPublicKeySpec(crtKey.getModulus(), crtKey.getPublicExponent()));
         } catch (Exception e) {
-            throw fail("error.login.crypto.publicKey.deriveFailed");
+            throw new LoginCryptoPublicKeyDeriveFailedException();
         }
         privateKey = parsed;
         publicKey = derived;
-    }
-
-    private IllegalStateException fail(String messageKey) {
-        return new IllegalStateException(messageSource.getMessage(messageKey, null, Locale.getDefault()));
     }
 }

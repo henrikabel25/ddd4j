@@ -14,11 +14,18 @@ public enum ErrorCode {
     LOGIN_REQUEST_INVALID(1004, "error.login.request.invalid"),
     AUTH_UNAUTHORIZED(1005, "error.auth.unauthorized"),
     AUTH_FORBIDDEN(1006, "error.auth.forbidden"),
+    LOGIN_CRYPTO_KID_INVALID(1007, "error.login.crypto.kid.invalid"),
+    LOGIN_CRYPTO_PRIVATE_KEY_MISSING(1008, "error.login.crypto.privateKey.missing"),
+    LOGIN_CRYPTO_PRIVATE_KEY_INVALID(1009, "error.login.crypto.privateKey.invalid"),
+    LOGIN_CRYPTO_PRIVATE_KEY_WEAK(1010, "error.login.crypto.privateKey.weak"),
+    LOGIN_CRYPTO_PRIVATE_KEY_NOT_CRT(1011, "error.login.crypto.privateKey.notCrt"),
+    LOGIN_CRYPTO_PUBLIC_KEY_DERIVE_FAILED(1012, "error.login.crypto.publicKey.deriveFailed"),
 
     ROLE_CODE_NULL(1100, "error.role.code.null"),
     ROLE_NAME_NULL(1101, "error.role.name.null"),
     ROLE_ID_NULL(1103, "error.role.id.null"),
     ROLE_STATUS_NULL(1104, "error.role.status.null"),
+    ROLE_LAST_OWNER(1105, "error.role.lastOwner"),
 
     MENU_NAME_NULL(1200, "error.menu.name.null"),
     MENU_PERMISSION_NULL(1201, "error.menu.permission.null"),
@@ -119,6 +126,8 @@ public enum ErrorCode {
     PERMISSION_COLUMN_STALE_RULE(1976, "error.permissionColumn.staleRule"),
     PERMISSION_SCOPE_TARGET_CLASS_INVALID(1977, "error.permissionScope.targetClass.invalid"),
     PERMISSION_COLUMN_KEY_MISSING(1978, "error.permissionColumn.key.missing"),
+    PERMISSION_COLUMN_FIELD_LOCKED(1979, "error.permissionColumn.fieldLocked"),
+    PERMISSION_COLUMN_CRITERIA_LOCKED(1980, "error.permissionColumn.criteriaFieldLocked"),
 
     ;
 
