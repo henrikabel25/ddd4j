@@ -12,6 +12,8 @@ public enum ErrorCode {
     USER_NOT_FOUND(1002, "error.user.notFound"),
     LOGIN_KEY_NOT_FOUND(1003, "error.login.key.notFound"),
     LOGIN_REQUEST_INVALID(1004, "error.login.request.invalid"),
+    AUTH_UNAUTHORIZED(1005, "error.auth.unauthorized"),
+    AUTH_FORBIDDEN(1006, "error.auth.forbidden"),
 
     ROLE_CODE_NULL(1100, "error.role.code.null"),
     ROLE_NAME_NULL(1101, "error.role.name.null"),

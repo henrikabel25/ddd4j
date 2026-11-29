@@ -23,6 +23,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.security.web.server.WebFilterExchange;
 import org.springframework.security.web.server.authentication.AuthenticationWebFilter;
+import org.springframework.security.web.server.authentication.ServerAuthenticationEntryPointFailureHandler;
 import reactor.core.publisher.Mono;
 
 @Configuration
@@ -75,6 +76,8 @@ public class SecurityConfig {
             }
         };
         filter.setServerAuthenticationConverter(jwtAuthenticationConverter);
+        filter.setAuthenticationFailureHandler(
+                new ServerAuthenticationEntryPointFailureHandler(authenticationEntryPoint));
         return filter;
     }
 

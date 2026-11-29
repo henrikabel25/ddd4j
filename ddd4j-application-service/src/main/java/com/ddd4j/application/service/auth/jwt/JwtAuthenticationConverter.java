@@ -6,9 +6,10 @@ import com.ddd4j.application.service.auth.cache.UserDetailCacheService;
 import com.ddd4j.domain.auth.AuthUser;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jws;
+import io.jsonwebtoken.JwtException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
-import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.web.server.authentication.ServerAuthenticationConverter;
@@ -47,12 +48,17 @@ public class JwtAuthenticationConverter implements ServerAuthenticationConverter
         String authHeader = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
 
         if (ObjectUtils.isEmpty(authHeader) || !authHeader.startsWith("Bearer ")) {
-            return Mono.error(new AccessDeniedException("Missing or invalid Authorization header"));
+            return Mono.error(new BadCredentialsException("Missing or invalid Authorization header"));
         }
 
         String token = authHeader.substring(7).trim().replaceAll("\\s+", "");
 
-        Jws<Claims> claims = jwtTemplate.parseToken(token);
+        Jws<Claims> claims;
+        try {
+            claims = jwtTemplate.parseToken(token);
+        } catch (JwtException | IllegalArgumentException e) {
+            return Mono.error(new BadCredentialsException("Invalid or expired access token", e));
+        }
         Claims payload = claims.getPayload();
         Long userId = payload.get("userId", Long.class);
         String username = payload.get("username", String.class);
@@ -69,6 +75,6 @@ public class JwtAuthenticationConverter implements ServerAuthenticationConverter
                     user.setPassword(null);
                     return userDetailCacheService.save(user, jwtSecret.getTtl()).then(Mono.just(user));
                 })
-                .switchIfEmpty(Mono.error(new AccessDeniedException("User not found: " + userId)));
+                .switchIfEmpty(Mono.error(new BadCredentialsException("User not found: " + userId)));
     }
 }

@@ -1,5 +1,11 @@
 package com.ddd4j.application.service.auth.exception;
 
+import com.ddd4j.domain.util.ApiResponse;
+import com.ddd4j.domain.util.ErrorCode;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.RequiredArgsConstructor;
+import org.springframework.context.MessageSource;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -11,9 +17,15 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 
 @Component
+@RequiredArgsConstructor
 public class CustomAccessDeniedHandler implements ServerAccessDeniedHandler {
+
+    private final MessageSource messageSource;
+
+    private final ObjectMapper objectMapper;
 
     @Override
     public Mono<Void> handle(ServerWebExchange exchange, AccessDeniedException denied) {
@@ -21,14 +33,20 @@ public class CustomAccessDeniedHandler implements ServerAccessDeniedHandler {
         response.setStatusCode(HttpStatus.FORBIDDEN);
         response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
 
-        String body = """
-            {
-              "code": 403,
-              "message": "Access to this resource is denied"
-            }
-            """;
+        Locale locale = exchange.getRequest().getHeaders().getAcceptLanguageAsLocales().stream()
+                .findFirst()
+                .orElse(Locale.getDefault());
+        String message = messageSource.getMessage(ErrorCode.AUTH_FORBIDDEN.getMessageKey(), null, locale);
 
-        DataBuffer buffer = response.bufferFactory().wrap(body.getBytes(StandardCharsets.UTF_8));
+        byte[] bytes;
+        try {
+            bytes = objectMapper.writeValueAsBytes(
+                    ApiResponse.error(ErrorCode.AUTH_FORBIDDEN.getCode(), message));
+        } catch (JsonProcessingException e) {
+            bytes = ("{\"code\":" + ErrorCode.AUTH_FORBIDDEN.getCode() + ",\"message\":\"\"}")
+                    .getBytes(StandardCharsets.UTF_8);
+        }
+        DataBuffer buffer = response.bufferFactory().wrap(bytes);
         return response.writeWith(Mono.just(buffer));
     }
 }
