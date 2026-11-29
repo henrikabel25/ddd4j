@@ -87,8 +87,8 @@ public class ColumnInventoryScanner {
     private static final String DATA_CLASS_PACKAGE_MARK = ".dto.";
     private static final String WEB_PACKAGE_SUFFIX = ".web";
     private static final String APPLICATION_SERVICE_PREFIX = "application.service.";
-    // 无 Spring 容器（单测直接 new）推导不出根包时的回退
-    private static final String FALLBACK_SCAN_ROOT = "com.ddd4j";
+
+    private static final String FALLBACK_SCAN_ROOT = resolveFallbackScanRoot();
     private static final String REQUEST_MAPPING_ANNOTATION = "org.springframework.web.bind.annotation.RequestMapping";
     private static final Set<String> REQUIRED_ANNOTATIONS = Set.of("NotNull", "NotBlank", "NotEmpty");
     private static final Duration BASELINE_TTL = Duration.ofDays(3650);
@@ -128,7 +128,7 @@ public class ColumnInventoryScanner {
         long beganNanos = System.nanoTime();
         try {
             List<Class<?>> types = findDataClasses();
-            Map<String, Set<String>> pagesByClass = findPageBindings();
+            Map<String, Set<String>> pagesByClass = findPageBindings(types);
             Map<String, ScannedClass> classes = new LinkedHashMap<>();
             for (Class<?> type : types) {
                 ScannedClass scanned = scanClass(type, pagesByClass.getOrDefault(type.getName(), Set.of()));
@@ -264,7 +264,9 @@ public class ColumnInventoryScanner {
         return className.endsWith("View") || className.endsWith("Command");
     }
 
-    private Map<String, Set<String>> findPageBindings() {
+    private Map<String, Set<String>> findPageBindings(List<Class<?>> dataClasses) {
+        Map<String, Class<?>> dataClassByName = new LinkedHashMap<>();
+        dataClasses.forEach(type -> dataClassByName.put(type.getName(), type));
         Map<String, Set<String>> pagesByClass = new LinkedHashMap<>();
         for (Class<?> controller : findControllers()) {
             String pagePath = requestPathOf(controller);
@@ -273,7 +275,7 @@ public class ColumnInventoryScanner {
                 continue;
             }
             Set<Class<?>> bound = new LinkedHashSet<>();
-            collectParameterTypes(controller, bound);
+            collectControllerSignatures(controller, bound);
             for (Field field : controller.getDeclaredFields()) {
                 Class<?> service = field.getType();
                 if (isDataClass(service)) {
@@ -284,7 +286,17 @@ public class ColumnInventoryScanner {
                         && !service.getSimpleName().endsWith("CommandService")) {
                     continue;
                 }
-                collectServiceSignatures(service, bound);
+                Set<Class<?>> serviceTypes = new LinkedHashSet<>();
+                collectServiceSignatures(service, serviceTypes);
+                if (serviceTypes.stream().noneMatch(type -> type.getSimpleName().endsWith("View"))) {
+                    // Generated QueryServices reference the View only inside method bodies;
+                    // fall back to the <Owner>QueryService -> <Owner>View naming convention.
+                    Class<?> conventionalView = conventionalViewOf(service, dataClassByName);
+                    if (conventionalView != null) {
+                        serviceTypes.add(conventionalView);
+                    }
+                }
+                bound.addAll(serviceTypes);
             }
             for (Class<?> type : bound) {
                 if (isDataClass(type)) {
@@ -293,6 +305,37 @@ public class ColumnInventoryScanner {
             }
         }
         return pagesByClass;
+    }
+
+    private Class<?> conventionalViewOf(Class<?> service, Map<String, Class<?>> dataClasses) {
+        String simpleName = service.getSimpleName();
+        if (!simpleName.endsWith("QueryService")) {
+            return null;
+        }
+        String owner = simpleName.substring(0, simpleName.length() - "QueryService".length());
+        Package servicePackage = service.getPackage();
+        if (owner.isEmpty() || servicePackage == null) {
+            return null;
+        }
+        Class<?> samePackage = dataClasses.get(servicePackage.getName() + ".dto." + owner + "View");
+        if (samePackage != null) {
+            return samePackage;
+        }
+        Class<?> foreign = null;
+        for (Class<?> candidate : dataClasses.values()) {
+            if (!candidate.getSimpleName().equals(owner + "View")) {
+                continue;
+            }
+            if (candidate.getPackageName().startsWith(servicePackage.getName() + ".")) {
+                return candidate;
+            }
+            if (foreign == null) {
+                foreign = candidate;
+            } else {
+                return null;
+            }
+        }
+        return foreign;
     }
 
     private List<Class<?>> findControllers() {
@@ -316,13 +359,12 @@ public class ColumnInventoryScanner {
         return result;
     }
 
-    private void collectParameterTypes(Class<?> controller, Set<Class<?>> out) {
+    private void collectControllerSignatures(Class<?> controller, Set<Class<?>> out) {
         for (Method method : controller.getDeclaredMethods()) {
-            for (Class<?> parameterType : method.getParameterTypes()) {
-                if (isDataClass(parameterType)) {
-                    out.add(parameterType);
-                }
+            for (Type parameterType : method.getGenericParameterTypes()) {
+                collectDataTypes(parameterType, out, 0);
             }
+            collectDataTypes(method.getGenericReturnType(), out, 0);
         }
     }
 
@@ -373,6 +415,12 @@ public class ColumnInventoryScanner {
 
     private boolean isDataClass(Class<?> type) {
         return type != null && isDataClassName(type.getName());
+    }
+
+    private static String resolveFallbackScanRoot() {
+        String pkg = ColumnInventoryScanner.class.getPackageName();
+        int marker = pkg.lastIndexOf("." + APPLICATION_SERVICE_PREFIX);
+        return marker > 0 ? pkg.substring(0, marker) : pkg;
     }
 
     private Set<String> scanRoots() {
