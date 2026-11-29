@@ -3,10 +3,13 @@ package com.ddd4j.application.service.permissionColumn;
 import com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.AutoConfigurationPackages;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.context.event.EventListener;
-import org.springframework.core.type.filter.TypeFilter;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
@@ -24,6 +27,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -78,12 +82,13 @@ public class ColumnInventoryScanner {
             Map.entry(dto("gen", "GenColumnBindView"), Set.of("gen:column")),
             Map.entry(dto("gen", "GenColumnBindCommand"), Set.of("gen:column")),
             Map.entry(dto("gen", "GenTemplateView"), Set.of("gen:template")),
-            Map.entry(dto("gen", "GenTemplateCommand"), Set.of("gen:template")),
-            Map.entry(dto("testUser", "TestUserView"), Set.of("testUser:testUser")),
-            Map.entry(dto("testUser", "TestUserCommand"), Set.of("testUser:testUser")));
+            Map.entry(dto("gen", "GenTemplateCommand"), Set.of("gen:template")));
 
     private static final String DATA_CLASS_PACKAGE_MARK = ".dto.";
-    private static final String WEB_PACKAGE = "com.ddd4j.web";
+    private static final String WEB_PACKAGE_SUFFIX = ".web";
+    private static final String APPLICATION_SERVICE_PREFIX = "application.service.";
+    // 无 Spring 容器（单测直接 new）推导不出根包时的回退
+    private static final String FALLBACK_SCAN_ROOT = "com.ddd4j";
     private static final String REQUEST_MAPPING_ANNOTATION = "org.springframework.web.bind.annotation.RequestMapping";
     private static final Set<String> REQUIRED_ANNOTATIONS = Set.of("NotNull", "NotBlank", "NotEmpty");
     private static final Duration BASELINE_TTL = Duration.ofDays(3650);
@@ -93,6 +98,14 @@ public class ColumnInventoryScanner {
     private final ReactiveRedisCacheHelper reactiveRedisCacheHelper;
 
     private final AtomicBoolean refreshing = new AtomicBoolean(false);
+
+    @Autowired(required = false)
+    private MessageSource messageSource;
+
+    @Autowired(required = false)
+    private ApplicationContext applicationContext;
+
+    private volatile Set<String> cachedRoots;
 
     public static Set<String> builtinRequired(String group) {
         if (group == null) {
@@ -127,13 +140,20 @@ public class ColumnInventoryScanner {
             long costMillis = (System.nanoTime() - beganNanos) / 1_000_000L;
             ScanBaseline.ScanResult result =
                     new ScanBaseline.ScanResult(classes, classesByPage, startedAt, costMillis);
+            ScanBaseline.ScanResult previous = scanBaseline.current();
+            if (result.isEmpty() && !previous.isEmpty()) {
+                log.warn(message("log.permissionColumn.scan.emptyGuard",
+                        previous.classesByName().size(), String.join(", ", scanRoots())));
+                return previous;
+            }
             scanBaseline.publish(result);
             pushToCache(result);
-            log.info("列权限清单扫描完成：数据类 {} 个（View 类 {}、Command 类 {}），页面 {} 个，耗时 {} ms",
-                    classes.size(), result.viewCount(), result.commandCount(), classesByPage.size(), costMillis);
+            log.info(message("log.permissionColumn.scan.completed", classes.size(), result.viewCount(),
+                    result.commandCount(), classesByPage.size(), costMillis,
+                    String.join(", ", scanRoots())));
             return result;
         } catch (Throwable e) {
-            log.warn("列权限清单扫描失败，沿用上一份基线（fail-open，C-3）：cause={}", e.toString());
+            log.warn(message("log.permissionColumn.scan.failed", e.toString()));
             return scanBaseline.current();
         }
     }
@@ -145,11 +165,13 @@ public class ColumnInventoryScanner {
     public Mono<ScanBaseline.ScanResult> refreshExclusive() {
         return Mono.defer(() -> {
             if (!refreshing.compareAndSet(false, true)) {
-                log.info("列权限清单已有一轮刷新在跑，本次直接复用当前基线");
+                log.info(message("log.permissionColumn.scan.busy"));
                 return Mono.just(scanBaseline.current());
             }
             return Mono.fromCallable(this::scan)
                     .subscribeOn(reactor.core.scheduler.Schedulers.boundedElastic())
+                    .doOnSuccess(result -> refreshing.set(false))
+                    .doOnError(e -> refreshing.set(false))
                     .doFinally(signal -> refreshing.set(false));
         });
     }
@@ -158,7 +180,7 @@ public class ColumnInventoryScanner {
         List<String> fieldNames = fieldNamesOf(type);
         Set<String> fields = new LinkedHashSet<>(fieldNames);
         Set<String> required = annotatedRequiredOf(type);
-        for (String group : CLASS_GROUPS.getOrDefault(type.getName(), Set.of())) {
+        for (String group : CLASS_GROUPS.getOrDefault(tailOf(type.getName()), Set.of())) {
             builtinRequired(group).stream().filter(fields::contains).forEach(required::add);
         }
         Set<String> struct = new LinkedHashSet<>();
@@ -218,22 +240,22 @@ public class ColumnInventoryScanner {
 
     private List<Class<?>> findDataClasses() {
         ClassPathScanningCandidateComponentProvider provider = provider();
-        List<Class<?>> types = new ArrayList<>();
-        provider.findCandidateComponents("com.ddd4j").forEach(definition -> {
-            Class<?> type = load(definition.getBeanClassName());
-            if (type != null && !type.isEnum() && !type.isInterface()) {
-                types.add(type);
-            }
-        });
-        types.sort((a, b) -> a.getName().compareTo(b.getName()));
-        return types;
+        Map<String, Class<?>> types = new LinkedHashMap<>();
+        for (String root : scanRoots()) {
+            provider.findCandidateComponents(root).forEach(definition -> {
+                Class<?> type = load(definition.getBeanClassName());
+                if (type != null && !type.isEnum() && !type.isInterface()) {
+                    types.putIfAbsent(type.getName(), type);
+                }
+            });
+        }
+        List<Class<?>> result = new ArrayList<>(types.values());
+        result.sort((a, b) -> a.getName().compareTo(b.getName()));
+        return result;
     }
 
-    private static final TypeFilter DATA_CLASS_FILTER = (reader, factory) ->
-            isDataClassName(reader.getClassMetadata().getClassName());
-
-    static boolean isDataClassName(String className) {
-        if (className == null || className.indexOf('$') >= 0 || !className.startsWith("com.ddd4j.")) {
+    private boolean isDataClassName(String className) {
+        if (className == null || className.indexOf('$') >= 0 || tailOf(className) == null) {
             return false;
         }
         if (!className.contains(DATA_CLASS_PACKAGE_MARK)) {
@@ -247,7 +269,7 @@ public class ColumnInventoryScanner {
         for (Class<?> controller : findControllers()) {
             String pagePath = requestPathOf(controller);
             if (pagePath == null) {
-                log.warn("控制器 {} 上没有读到 @RequestMapping 路径，跳过页面绑定", controller.getName());
+                log.warn(message("log.permissionColumn.page.noRequestMapping", controller.getName()));
                 continue;
             }
             Set<Class<?>> bound = new LinkedHashSet<>();
@@ -274,20 +296,24 @@ public class ColumnInventoryScanner {
     }
 
     private List<Class<?>> findControllers() {
-        ClassPathScanningCandidateComponentProvider provider = new ClassPathScanningCandidateComponentProvider(false);
-        provider.addIncludeFilter((reader, factory) -> {
-            String name = reader.getClassMetadata().getClassName();
-            return name.startsWith(WEB_PACKAGE + ".") && name.endsWith("Controller") && name.indexOf('$') < 0;
-        });
-        List<Class<?>> controllers = new ArrayList<>();
-        provider.findCandidateComponents(WEB_PACKAGE).forEach(definition -> {
-            Class<?> type = load(definition.getBeanClassName());
-            if (type != null) {
-                controllers.add(type);
-            }
-        });
-        controllers.sort((a, b) -> a.getName().compareTo(b.getName()));
-        return controllers;
+        Map<String, Class<?>> controllers = new LinkedHashMap<>();
+        for (String root : scanRoots()) {
+            String webPackage = root + WEB_PACKAGE_SUFFIX;
+            ClassPathScanningCandidateComponentProvider provider = new ClassPathScanningCandidateComponentProvider(false);
+            provider.addIncludeFilter((reader, factory) -> {
+                String name = reader.getClassMetadata().getClassName();
+                return name.startsWith(webPackage + ".") && name.endsWith("Controller") && name.indexOf('$') < 0;
+            });
+            provider.findCandidateComponents(webPackage).forEach(definition -> {
+                Class<?> type = load(definition.getBeanClassName());
+                if (type != null) {
+                    controllers.putIfAbsent(type.getName(), type);
+                }
+            });
+        }
+        List<Class<?>> result = new ArrayList<>(controllers.values());
+        result.sort((a, b) -> a.getName().compareTo(b.getName()));
+        return result;
     }
 
     private void collectParameterTypes(Class<?> controller, Set<Class<?>> out) {
@@ -327,7 +353,7 @@ public class ColumnInventoryScanner {
         }
     }
 
-    private static String requestPathOf(Class<?> controller) {
+    private String requestPathOf(Class<?> controller) {
         for (Annotation annotation : controller.getAnnotations()) {
             if (!REQUEST_MAPPING_ANNOTATION.equals(annotation.annotationType().getName())) {
                 continue;
@@ -338,23 +364,71 @@ public class ColumnInventoryScanner {
                     return paths[0].trim();
                 }
             } catch (ReflectiveOperationException e) {
-                log.warn("读取 {} 的 @RequestMapping 失败，跳过该页绑定：cause={}", controller.getName(), e.getMessage());
+                log.warn(message("log.permissionColumn.page.readRequestMappingFailed", controller.getName(),
+                        e.getMessage()));
             }
         }
         return null;
     }
 
-    private static boolean isDataClass(Class<?> type) {
+    private boolean isDataClass(Class<?> type) {
         return type != null && isDataClassName(type.getName());
+    }
+
+    private Set<String> scanRoots() {
+        Set<String> roots = cachedRoots;
+        if (roots == null) {
+            roots = resolveScanRoots();
+            cachedRoots = roots;
+        }
+        return roots;
+    }
+
+    private Set<String> resolveScanRoots() {
+        if (applicationContext != null) {
+            try {
+                List<String> packages = AutoConfigurationPackages.get(applicationContext);
+                if (!packages.isEmpty()) {
+                    return Collections.unmodifiableSet(new LinkedHashSet<>(packages));
+                }
+            } catch (IllegalStateException e) {
+                log.warn(message("log.permissionColumn.scan.rootFallback", e.getMessage(), FALLBACK_SCAN_ROOT));
+            }
+        }
+        return Set.of(FALLBACK_SCAN_ROOT);
+    }
+
+    private String tailOf(String className) {
+        if (className == null) {
+            return null;
+        }
+        String tail = null;
+        for (String root : scanRoots()) {
+            String prefix = root + ".";
+            if (className.startsWith(prefix)) {
+                String candidate = className.substring(prefix.length());
+                if (tail == null || candidate.length() < tail.length()) {
+                    tail = candidate;
+                }
+            }
+        }
+        return tail;
+    }
+
+    private String message(String key, Object... args) {
+        if (messageSource == null) {
+            return key;
+        }
+        return messageSource.getMessage(key, args, (Locale) null);
     }
 
     private void pushToCache(ScanBaseline.ScanResult result) {
         try {
             reactiveRedisCacheHelper.setCache(ScanBaseline.BASELINE_CACHE_KEY, result, BASELINE_TTL)
                     .subscribe(saved -> {
-                    }, e -> log.warn("列权限清单写 Redis 失败，内存快照仍然有效：cause={}", e.getMessage()));
+                    }, e -> log.warn(message("log.permissionColumn.redis.writeFailed", e.getMessage())));
         } catch (RuntimeException e) {
-            log.warn("列权限清单写 Redis 异常，内存快照仍然有效：cause={}", e.getMessage());
+            log.warn(message("log.permissionColumn.redis.writeError", e.getMessage()));
         }
     }
 
@@ -365,23 +439,24 @@ public class ColumnInventoryScanner {
         try {
             reactiveRedisCacheHelper.getCache(ScanBaseline.BASELINE_CACHE_KEY, ScanBaseline.ScanResult.class)
                     .subscribe(scanBaseline::publish,
-                            e -> log.warn("列权限清单基线读取失败，等本轮重扫：cause={}", e.getMessage()));
+                            e -> log.warn(message("log.permissionColumn.redis.readFailed", e.getMessage())));
         } catch (RuntimeException e) {
-            log.warn("列权限清单基线读取异常，等本轮重扫：cause={}", e.getMessage());
+            log.warn(message("log.permissionColumn.redis.readError", e.getMessage()));
         }
     }
 
     private ClassPathScanningCandidateComponentProvider provider() {
         ClassPathScanningCandidateComponentProvider provider = new ClassPathScanningCandidateComponentProvider(false);
-        provider.addIncludeFilter(DATA_CLASS_FILTER);
+        provider.addIncludeFilter((reader, factory) ->
+                isDataClassName(reader.getClassMetadata().getClassName()));
         return provider;
     }
 
-    private static Class<?> load(String className) {
+    private Class<?> load(String className) {
         try {
             return Class.forName(className, false, ColumnInventoryScanner.class.getClassLoader());
         } catch (Throwable e) {
-            log.warn("类 {} 加载失败，本轮清单不含它：cause={}", className, e.toString());
+            log.warn(message("log.permissionColumn.class.loadFailed", className, e.toString()));
             return null;
         }
     }
@@ -393,6 +468,6 @@ public class ColumnInventoryScanner {
     }
 
     private static String dto(String module, String simpleName) {
-        return "com.ddd4j.application.service." + module + ".dto." + simpleName;
+        return APPLICATION_SERVICE_PREFIX + module + ".dto." + simpleName;
     }
 }
