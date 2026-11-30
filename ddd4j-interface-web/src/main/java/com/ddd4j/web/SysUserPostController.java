@@ -1,6 +1,5 @@
 package com.ddd4j.web;
 
-import com.ddd4j.application.service.permissionMenu.MenuIdRequestFilter;
 import com.ddd4j.application.service.user.SysUserPostCommandService;
 import com.ddd4j.application.service.user.SysUserPostQueryService;
 import com.ddd4j.application.service.user.dto.SysUserPostPageQuery;
@@ -28,15 +27,13 @@ public class SysUserPostController {
     }
 
     @PostMapping("/index")
-    public Mono<ApiResponse> index(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
-                                       @RequestBody @Validated Mono<SysUserPostPageQuery> query) {
-        return ApiResponse.validated(query, q -> sysUserPostQueryService.index(menuId, q));
+    public Mono<ApiResponse> index(@RequestBody @Validated Mono<SysUserPostPageQuery> query) {
+        return ApiResponse.validated(query, sysUserPostQueryService::index);
     }
 
     @PostMapping("/recycle")
-    public Mono<ApiResponse> recycle(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
-                                         @RequestBody @Validated Mono<SysUserPostPageQuery> query) {
-        return ApiResponse.validated(query, q -> sysUserPostQueryService.recycle(menuId, q));
+    public Mono<ApiResponse> recycle(@RequestBody @Validated Mono<SysUserPostPageQuery> query) {
+        return ApiResponse.validated(query, sysUserPostQueryService::recycle);
     }
 
     @PostMapping("/batch")

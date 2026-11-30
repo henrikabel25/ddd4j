@@ -20,7 +20,7 @@ class ColumnScopeDeptTreeMatchTest {
     private static final Long POST_ID = 950L;
 
     private final ColumnScopeResolver resolver = new ColumnScopeResolver(null, null, null, null,
-            new ObjectMapper(), null, null);
+            new ObjectMapper());
 
     @Test
     void parseRuleShouldCarryTheFifthSubjectColumn() {

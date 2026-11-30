@@ -26,10 +26,6 @@ public class SysDictItemCommandService {
     private final ColumnScopeWriteGuard columnScopeWriteGuard;
 
     public Mono<Long> create(SysDictItemCommand command) {
-        return create(command, null, null);
-    }
-
-    public Mono<Long> create(SysDictItemCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.guardCreate(SysDictItemCommand.class, command)
                 .then(Mono.defer(() -> {
                     DictItemBasicInfo basicInfo = new DictItemBasicInfo(command.getItemLabel(), command.getItemValue());
@@ -43,10 +39,6 @@ public class SysDictItemCommandService {
     }
 
     public Mono<Void> update(SysDictItemCommand command) {
-        return update(command, null, null);
-    }
-
-    public Mono<Void> update(SysDictItemCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.requireUpdateKey(SysDictItemCommand.class, command)
                 .then(Mono.defer(() -> sysDictItemDomainRepository.load(new DictItemId(command.getId()))))
                 .flatMap(domain -> columnScopeWriteGuard.guardUpdate(SysDictItemCommand.class, command, domain)

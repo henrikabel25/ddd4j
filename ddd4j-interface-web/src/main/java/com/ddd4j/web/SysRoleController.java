@@ -1,7 +1,6 @@
 package com.ddd4j.web;
 
 
-import com.ddd4j.application.service.permissionMenu.MenuIdRequestFilter;
 import com.ddd4j.application.service.role.SysRoleCommandService;
 import com.ddd4j.application.service.role.SysRoleQueryService;
 import com.ddd4j.application.service.role.dto.SysRoleCommand;
@@ -25,15 +24,13 @@ public class SysRoleController {
     private final SysRoleQueryService sysRoleQueryService;
 
     @PostMapping("/index")
-    public Mono<ApiResponse> index(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
-                                       @Validated @RequestBody Mono<SysRolePageQuery> query) {
-        return ApiResponse.validated(query, q -> sysRoleQueryService.index(menuId, q));
+    public Mono<ApiResponse> index(@Validated @RequestBody Mono<SysRolePageQuery> query) {
+        return ApiResponse.validated(query, sysRoleQueryService::index);
     }
 
     @PostMapping("/recycle")
-    public Mono<ApiResponse> recycle(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
-                                         @Validated @RequestBody Mono<SysRolePageQuery> query) {
-        return ApiResponse.validated(query, q -> sysRoleQueryService.recycle(menuId, q));
+    public Mono<ApiResponse> recycle(@Validated @RequestBody Mono<SysRolePageQuery> query) {
+        return ApiResponse.validated(query, sysRoleQueryService::recycle);
     }
 
     @PostMapping("/all")
@@ -42,15 +39,13 @@ public class SysRoleController {
     }
 
     @PostMapping("/create")
-    public Mono<ApiResponse> create(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
-                                    @RequestBody SysRoleCommand command) {
-        return ApiResponse.ok(sysRoleCommandService.createRole(command, menuId, "/sys/role/create"));
+    public Mono<ApiResponse> create(@RequestBody SysRoleCommand command) {
+        return ApiResponse.ok(sysRoleCommandService.createRole(command));
     }
 
     @PutMapping("/update")
-    public Mono<ApiResponse> update(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
-                                    @RequestBody SysRoleCommand command) {
-        return ApiResponse.ok(sysRoleCommandService.updateRole(command, menuId, "/sys/role/update"));
+    public Mono<ApiResponse> update(@RequestBody SysRoleCommand command) {
+        return ApiResponse.ok(sysRoleCommandService.updateRole(command));
     }
 
     @PostMapping("/delete")

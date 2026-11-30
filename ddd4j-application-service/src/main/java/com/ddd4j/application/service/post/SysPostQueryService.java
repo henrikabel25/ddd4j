@@ -30,7 +30,7 @@ public class SysPostQueryService {
     private final RowScopeResolver rowScopeResolver;
 
 
-    public Mono<ColumnScopedPageResponse> index(Long menuId, SysPostQuery query) {
+    public Mono<ColumnScopedPageResponse> index(SysPostQuery query) {
         Criteria baseCriteria = Criteria.where(SysPostQuery.Fields.deleteStatus).is(false);
         return rowScopeResolver.resolve(SysPostView.class.getCanonicalName())
                 .flatMap(scopeResult -> {
@@ -46,7 +46,7 @@ public class SysPostQueryService {
                 .map(ColumnScopedPageResponse::of);
     }
 
-    public Mono<ColumnScopedPageResponse> recycle(Long menuId, SysPostQuery query) {
+    public Mono<ColumnScopedPageResponse> recycle(SysPostQuery query) {
         Criteria baseCriteria = Criteria.where(SysPostQuery.Fields.deleteStatus).is(true);
         return rowScopeResolver.resolve(SysPostView.class.getCanonicalName())
                 .flatMap(scopeResult -> {

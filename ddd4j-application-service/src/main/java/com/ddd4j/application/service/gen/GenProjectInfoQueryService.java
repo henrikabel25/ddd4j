@@ -33,7 +33,7 @@ public class GenProjectInfoQueryService {
     private final ColumnCriteriaGuard columnCriteriaGuard;
 
 
-    public Mono<ColumnScopedPageResponse> index(Long menuId, GenProjectInfoQuery query) {
+    public Mono<ColumnScopedPageResponse> index(GenProjectInfoQuery query) {
         return columnCriteriaGuard.rejectIfHidden(GenProjectInfoView.class, ColumnCriteriaGuard.conditions(
                         GenProjectInfoPageQuery.Fields.tableName, query.getTableName()))
                 .then(rowScopeResolver.resolve(GenProjectInfoView.class.getCanonicalName()))

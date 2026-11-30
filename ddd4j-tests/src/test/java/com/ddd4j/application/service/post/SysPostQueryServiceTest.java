@@ -48,7 +48,7 @@ class SysPostQueryServiceTest {
         Mockito.when(r2dbcEntityTemplate.count(any(Query.class), eq(SysPostEntity.class))).thenReturn(Mono.just(1L));
         Mockito.when(sysPostViewMapStruct.toViews(List.of(entity))).thenReturn(List.of(view));
 
-        StepVerifier.create(service.index(1L, query))
+        StepVerifier.create(service.index(query))
                 .assertNext(page -> {
                     org.junit.jupiter.api.Assertions.assertEquals(1, page.getItems().size());
                     org.junit.jupiter.api.Assertions.assertEquals(1L, page.getTotal());
@@ -70,7 +70,7 @@ class SysPostQueryServiceTest {
         Mockito.when(r2dbcEntityTemplate.count(any(Query.class), eq(SysPostEntity.class))).thenReturn(Mono.just(1L));
         Mockito.when(sysPostViewMapStruct.toViews(List.of(entity))).thenReturn(List.of(view));
 
-        StepVerifier.create(service.index(1L, query))
+        StepVerifier.create(service.index(query))
                 .assertNext(page -> org.junit.jupiter.api.Assertions.assertEquals(1, page.getItems().size()))
                 .verifyComplete();
     }
@@ -88,7 +88,7 @@ class SysPostQueryServiceTest {
         Mockito.when(r2dbcEntityTemplate.count(any(Query.class), eq(SysPostEntity.class))).thenReturn(Mono.just(1L));
         Mockito.when(sysPostViewMapStruct.toViews(List.of(entity))).thenReturn(List.of(view));
 
-        StepVerifier.create(service.recycle(1L, query))
+        StepVerifier.create(service.recycle(query))
                 .assertNext(page -> org.junit.jupiter.api.Assertions.assertEquals(1, page.getTotal()))
                 .verifyComplete();
     }

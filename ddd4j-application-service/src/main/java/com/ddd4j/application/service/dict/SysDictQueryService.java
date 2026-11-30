@@ -33,7 +33,7 @@ public class SysDictQueryService {
     private final ColumnCriteriaGuard columnCriteriaGuard;
 
 
-    public Mono<ColumnScopedPageResponse> index(Long menuId, SysDictPageQuery query) {
+    public Mono<ColumnScopedPageResponse> index(SysDictPageQuery query) {
         return columnCriteriaGuard.rejectIfHidden(SysDictView.class, ColumnCriteriaGuard.conditions(
                         SysDictQuery.Fields.dictName, query.getDictName(),
                         SysDictQuery.Fields.dictCode, query.getDictCode()))
@@ -63,7 +63,7 @@ public class SysDictQueryService {
         return r2dbcEntityTemplate.select(SysDictEntity.class).matching(Query.query(Criteria.where(SysDictQuery.Fields.deleteStatus).is(false))).all().collectList().map(sysDictViewMapStruct::toViews);
     }
 
-    public Mono<ColumnScopedPageResponse> recycle(Long menuId, SysDictPageQuery query) {
+    public Mono<ColumnScopedPageResponse> recycle(SysDictPageQuery query) {
         return rowScopeResolver.resolve(SysDictView.class.getCanonicalName())
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria.where(SysDictQuery.Fields.deleteStatus).is(true);

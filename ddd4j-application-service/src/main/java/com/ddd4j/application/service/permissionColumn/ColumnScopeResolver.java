@@ -3,10 +3,8 @@ package com.ddd4j.application.service.permissionColumn;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ddd4j.application.service.permissionMenu.MenuScopeValidator;
 import com.ddd4j.domain.auth.ReactiveSecurityUtils;
 import com.ddd4j.domain.permissionColumn.ColumnRuleAction;
-import com.ddd4j.domain.permissionColumn.PermissionColumnRuleBasicInfo;
 import com.ddd4j.domain.user.exception.UserNotFoundException;
 import com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper;
 import com.ddd4j.infrastructure.persistence.entity.PermissionColumnRuleEntity;
@@ -39,8 +37,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
-import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -74,10 +70,6 @@ public class ColumnScopeResolver {
 
     private final ObjectMapper objectMapper;
 
-    private final EntityGroupResolver entityGroupResolver;
-
-    private final MenuScopeValidator menuScopeValidator;
-
     @Autowired(required = false)
     private MessageSource messageSource;
 
@@ -108,35 +100,6 @@ public class ColumnScopeResolver {
                 label = key;
             }
         }
-    }
-
-    private record PageTarget(Long pageId, String group) {
-    }
-
-    public Mono<ColumnScopeResult> resolve(Long pageMenuId, String apiPath) {
-        return ReactiveSecurityUtils.getCurrentUser()
-                .flatMap(authUser -> loadSubjects(authUser.getUserId().value())
-                        .flatMap(subjects -> resolve(subjects, pageMenuId, apiPath)))
-                .defaultIfEmpty(ColumnScopeResult.all())
-                .onErrorResume(e -> {
-                    log.warn("column scope resolve failed, fail-open ALL: {}", e.getMessage());
-                    return Mono.just(ColumnScopeResult.all());
-                });
-    }
-
-    public Mono<ColumnScopeResult> resolve(UserSubjects subjects, Long pageMenuId, String apiPath) {
-        if (subjects == null || subjects.admin()) {
-            return Mono.just(ColumnScopeResult.all());
-        }
-        String api = normalizeApi(apiPath);
-        return resolveTarget(pageMenuId, api)
-                .flatMap(target -> resolveWithCache(subjects, target, api))
-                .defaultIfEmpty(ColumnScopeResult.all())
-                .onErrorResume(e -> {
-                    log.warn("column scope resolve failed, fail-open ALL: userId={}, pageMenuId={}, cause={}",
-                            subjects.userId(), pageMenuId, e.getMessage());
-                    return Mono.just(ColumnScopeResult.all());
-                });
     }
 
     public Mono<UserSubjects> loadSubjects(Long userId) {
@@ -225,102 +188,6 @@ public class ColumnScopeResolver {
                 parseFieldRules(entity.getFieldRules()));
     }
 
-    public String normalizeApi(String apiPath) {
-        return EntityGroupResolver.normalizeApi(apiPath);
-    }
-
-    private Mono<ColumnScopePageCache> loadPageScopes(UserSubjects subjects, Long pageMenuId) {
-        return entityGroupResolver.apiGroupIndex(pageMenuId)
-                .flatMap(apiGroupIndex -> {
-                    Set<String> derivedGroups = new TreeSet<>(apiGroupIndex.values());
-                    if (derivedGroups.isEmpty()) {
-                        return Mono.just(new ColumnScopePageCache(Map.of(), Map.of()));
-                    }
-                    return permissionColumnRuleRepository.findByMenuIdInAndDeleteStatus(List.of(pageMenuId), false)
-                            .collectList()
-                            .map(entities -> buildPageCache(subjects, apiGroupIndex, derivedGroups, entities));
-                });
-    }
-
-    private ColumnScopePageCache buildPageCache(UserSubjects subjects, Map<String, String> apiGroupIndex,
-                                                Set<String> derivedGroups,
-                                                List<PermissionColumnRuleEntity> entities) {
-        Map<String, List<ParsedRule>> rulesByGroup = new TreeMap<>();
-        for (PermissionColumnRuleEntity entity : entities) {
-            String group = normalizeGroup(entity.getEntityGroup());
-            if (group == null || entityGroupResolver.isOrphanGroup(group, derivedGroups)) {
-                log.debug(message("log.permissionColumn.scope.orphanGroup",
-                        entity.getMenuId(), entity.getId(), group));
-                continue;
-            }
-            rulesByGroup.computeIfAbsent(group, key -> new ArrayList<>()).add(parseRule(entity));
-        }
-        Map<String, ColumnScopeResult> byGroup = new LinkedHashMap<>();
-        for (String group : derivedGroups) {
-            List<ParsedRule> hits = rulesByGroup.getOrDefault(group, List.of()).stream()
-                    .filter(rule -> matches(rule, subjects))
-                    .toList();
-            byGroup.put(group, merge(hits));
-        }
-        return new ColumnScopePageCache(new LinkedHashMap<>(apiGroupIndex), byGroup);
-    }
-
-    private Mono<PageTarget> resolveTarget(Long pageMenuId, String api) {
-        if (pageMenuId == null) {
-            return targetFromApi(api);
-        }
-        return menuScopeValidator.isPageNode(pageMenuId)
-                .flatMap(isPageNode -> isPageNode
-                        ? Mono.just(new PageTarget(pageMenuId, null))
-                        : targetFromApi(api));
-    }
-
-    private Mono<PageTarget> targetFromApi(String api) {
-        return entityGroupResolver.resolveByApi(api)
-                .map(owner -> {
-                    log.debug(message("log.permissionColumn.scope.pageFallback",
-                            api, owner.pageId(), owner.entityGroup()));
-                    return new PageTarget(owner.pageId(), owner.entityGroup());
-                });
-    }
-
-    private Mono<ColumnScopeResult> resolveWithCache(UserSubjects subjects, PageTarget target, String api) {
-        String key = CACHE_KEY_PREFIX + subjects.userId() + ":" + target.pageId();
-        return reactiveRedisCacheHelper.getOrLoad(key, ColumnScopePageCache.class, CACHE_TTL,
-                        () -> loadPageScopes(subjects, target.pageId()))
-                .flatMap(cache -> isCurrentShape(cache)
-                        ? Mono.just(selectGroup(cache, target, api))
-                        : reloadAfterStaleCache(key, subjects, target, api));
-    }
-
-    private Mono<ColumnScopeResult> reloadAfterStaleCache(String key, UserSubjects subjects, PageTarget target,
-                                                          String api) {
-        log.warn(message("log.permissionColumn.redis.staleShape", key));
-        return loadPageScopes(subjects, target.pageId())
-                .flatMap(fresh -> reactiveRedisCacheHelper.setCache(key, fresh, CACHE_TTL)
-                        .thenReturn(selectGroup(fresh, target, api))
-                        .onErrorResume(e -> {
-                            log.warn(message("log.permissionColumn.redis.writeBackFailed", key, e.getMessage()));
-                            return Mono.just(selectGroup(fresh, target, api));
-                        }));
-    }
-
-    private static boolean isCurrentShape(ColumnScopePageCache cache) {
-        return cache != null && cache.getApiGroupIndex() != null && cache.getByGroup() != null;
-    }
-
-    private static ColumnScopeResult selectGroup(ColumnScopePageCache cache, PageTarget target, String api) {
-        String group = target.group();
-        if (group == null) {
-            group = api == null ? null : cache.getApiGroupIndex().get(api);
-        }
-        if (group == null) {
-            return ColumnScopeResult.all();
-        }
-        ColumnScopeResult result = cache.getByGroup().get(group);
-        return result != null ? result : ColumnScopeResult.all();
-    }
-
     private List<Long> parseIds(String json) {
         if (json == null || json.isBlank()) {
             return List.of();
@@ -341,14 +208,6 @@ public class ColumnScopeResolver {
         } catch (JsonProcessingException ex) {
             throw new RuntimeException("Failed to read permission column field rules", ex);
         }
-    }
-
-    private static String normalizeGroup(String entityGroup) {
-        if (entityGroup == null) {
-            return null;
-        }
-        String group = entityGroup.trim();
-        return group.isEmpty() ? null : group;
     }
 
     public Mono<Map<Long, List<ParsedRule>>> loadRulesByMenuIds(List<Long> menuIds) {

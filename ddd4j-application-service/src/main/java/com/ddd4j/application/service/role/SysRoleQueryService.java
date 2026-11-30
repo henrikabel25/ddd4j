@@ -36,7 +36,7 @@ public class SysRoleQueryService {
     private final ColumnCriteriaGuard columnCriteriaGuard;
 
 
-    public Mono<ColumnScopedPageResponse> index(Long menuId, SysRolePageQuery query) {
+    public Mono<ColumnScopedPageResponse> index(SysRolePageQuery query) {
         Criteria criteria = Criteria.where(SysRoleQuery.Fields.deleteStatus).is(false);
         if (!ObjectUtils.isEmpty(query.getRoleName())) {
             criteria = criteria.and(SysRoleQuery.Fields.roleName).like("%" + query.getRoleName() + "%");
@@ -66,7 +66,7 @@ public class SysRoleQueryService {
                 .map(ColumnScopedPageResponse::of);
     }
 
-    public Mono<ColumnScopedPageResponse> recycle(Long menuId, SysRolePageQuery query) {
+    public Mono<ColumnScopedPageResponse> recycle(SysRolePageQuery query) {
         Criteria baseCriteria = Criteria.where(SysRoleQuery.Fields.deleteStatus).is(true);
         return rowScopeResolver.resolve(SysRoleView.class.getCanonicalName())
                 .flatMap(scopeResult -> {

@@ -58,7 +58,7 @@ public class SysMenuQueryService {
      * Flat / paginated listing (no tree building)
      * ========================================================== */
 
-    public Mono<ColumnScopedPageResponse> index(Long menuId, SysMenuQuery query) {
+    public Mono<ColumnScopedPageResponse> index(SysMenuQuery query) {
         Criteria baseCriteria = Criteria.where(SysMenuQuery.Fields.deleteStatus).is(false);
         return rowScopeResolver.resolve(SysMenuView.class.getCanonicalName())
                 .flatMap(scopeResult -> {
@@ -160,7 +160,7 @@ public class SysMenuQueryService {
      * Recycle bin: show deleted nodes together with their live ancestors.
      * ========================================================== */
 
-    public Mono<ColumnScopedPageResponse> recycle(Long menuId, SysMenuQuery query) {
+    public Mono<ColumnScopedPageResponse> recycle(SysMenuQuery query) {
         Criteria baseCriteria = Criteria.where(SysMenuQuery.Fields.deleteStatus).is(true);
         return rowScopeResolver.resolve(SysMenuView.class.getCanonicalName())
                 .flatMap(scopeResult -> {

@@ -32,10 +32,6 @@ public class SysUserCommandService {
     private final ReactiveRedisCacheHelper reactiveRedisCacheHelper;
 
     public Mono<Long> createUser(SysUserCommand command) {
-        return createUser(command, null, null);
-    }
-
-    public Mono<Long> createUser(SysUserCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.guardCreate(SysUserCommand.class, command)
                 .then(Mono.defer(() -> {
                     Account account = new Account();
@@ -57,10 +53,6 @@ public class SysUserCommandService {
     }
 
     public Mono<Void> updateUser(SysUserCommand command) {
-        return updateUser(command, null, null);
-    }
-
-    public Mono<Void> updateUser(SysUserCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.requireUpdateKey(SysUserCommand.class, command)
                 .then(Mono.defer(() -> sysUserDomainRepository.load(new UserId(command.getId()))))
                 .flatMap(domain -> columnScopeWriteGuard.guardUpdate(SysUserCommand.class, command, domain)

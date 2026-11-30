@@ -22,10 +22,6 @@ public class GenProjectInfoCommandService {
     private final ColumnScopeWriteGuard columnScopeWriteGuard;
 
     public Mono<Long> create(GenProjectInfoCommand command) {
-        return create(command, null, null);
-    }
-
-    public Mono<Long> create(GenProjectInfoCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.guardCreate(GenProjectInfoCommand.class, command)
                 .then(Mono.defer(() -> {
                     ProjectInfo projectInfo = new ProjectInfo(command.getTableName(), command.getPackageName(), command.getClassName(), command.getModuleName(), command.getProjectName());
@@ -37,10 +33,6 @@ public class GenProjectInfoCommandService {
     }
 
     public Mono<Void> update(GenProjectInfoCommand command) {
-        return update(command, null, null);
-    }
-
-    public Mono<Void> update(GenProjectInfoCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.requireUpdateKey(GenProjectInfoCommand.class, command)
                 .then(Mono.defer(() -> genProjectInfoDomainRepository.load(new InfoId(command.getId()))))
                 .flatMap(domain -> columnScopeWriteGuard.guardUpdate(GenProjectInfoCommand.class, command, domain)

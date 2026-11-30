@@ -39,11 +39,6 @@ public class SysMenuCommandService {
 
     @Transactional(rollbackFor = Exception.class)
     public Mono<Long> create(SysMenuCommand command) {
-        return create(command, null, null);
-    }
-
-    @Transactional(rollbackFor = Exception.class)
-    public Mono<Long> create(SysMenuCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.guardCreate(SysMenuCommand.class, command)
                 .then(Mono.defer(() -> computeParentInfo(command.getParentId())
                 .flatMap(parentInfo -> {
@@ -83,11 +78,6 @@ public class SysMenuCommandService {
 
     @Transactional(rollbackFor = Exception.class)
     public Mono<Void> update(SysMenuCommand command) {
-        return update(command, null, null);
-    }
-
-    @Transactional(rollbackFor = Exception.class)
-    public Mono<Void> update(SysMenuCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.requireUpdateKey(SysMenuCommand.class, command)
                 .then(Mono.defer(() -> sysMenuDomainRepository.load(new MenuId(command.getId()))))
                 .flatMap(domain -> columnScopeWriteGuard.guardUpdate(SysMenuCommand.class, command, domain)

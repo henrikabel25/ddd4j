@@ -29,7 +29,7 @@ public class SysDictItemQueryService {
     private final ColumnCriteriaGuard columnCriteriaGuard;
 
 
-    public Mono<ColumnScopedPageResponse> index(Long menuId, SysDictItemPageQuery query) {
+    public Mono<ColumnScopedPageResponse> index(SysDictItemPageQuery query) {
         return columnCriteriaGuard.rejectIfHidden(SysDictItemView.class, ColumnCriteriaGuard.conditions(
                         SysDictItemQuery.Fields.dictId, query == null ? null : query.getDictId()))
                 .then(rowScopeResolver.resolve(SysDictItemView.class.getCanonicalName()))
@@ -52,7 +52,7 @@ public class SysDictItemQueryService {
                 .map(ColumnScopedPageResponse::of);
     }
 
-    public Mono<ColumnScopedPageResponse> recycle(Long menuId, SysDictItemPageQuery query) {
+    public Mono<ColumnScopedPageResponse> recycle(SysDictItemPageQuery query) {
         return columnCriteriaGuard.rejectIfHidden(SysDictItemView.class, ColumnCriteriaGuard.conditions(
                         SysDictItemQuery.Fields.dictId, query == null ? null : query.getDictId()))
                 .then(rowScopeResolver.resolve(SysDictItemView.class.getCanonicalName()))

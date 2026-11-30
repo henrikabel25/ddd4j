@@ -26,10 +26,6 @@ public class SysPostCommandService {
     private final ColumnScopeWriteGuard columnScopeWriteGuard;
 
     public Mono<Long> create(SysPostCommand command) {
-        return create(command, null, null);
-    }
-
-    public Mono<Long> create(SysPostCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.guardCreate(SysPostCommand.class, command)
                 .then(Mono.defer(() -> {
                     PostBasicInfo basicInfo = new PostBasicInfo(command.getPostCode(), command.getPostName());
@@ -43,10 +39,6 @@ public class SysPostCommandService {
     }
 
     public Mono<Void> update(SysPostCommand command) {
-        return update(command, null, null);
-    }
-
-    public Mono<Void> update(SysPostCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.requireUpdateKey(SysPostCommand.class, command)
                 .then(Mono.defer(() -> sysPostDomainRepository.load(new PostId(command.getId()))))
                 .flatMap(domain -> columnScopeWriteGuard.guardUpdate(SysPostCommand.class, command, domain)

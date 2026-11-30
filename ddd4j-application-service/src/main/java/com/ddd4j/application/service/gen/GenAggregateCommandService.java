@@ -22,10 +22,6 @@ public class GenAggregateCommandService {
     private final ColumnScopeWriteGuard columnScopeWriteGuard;
 
     public Mono<Long> create(GenAggregateCommand command) {
-        return create(command, null, null);
-    }
-
-    public Mono<Long> create(GenAggregateCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.guardCreate(GenAggregateCommand.class, command)
                 .then(Mono.defer(() -> {
                     GenAggregateValueObject valueObject = new GenAggregateValueObject(command.getObjectName(), command.getObjectValue(), command.getObjectType());
@@ -38,10 +34,6 @@ public class GenAggregateCommandService {
     }
 
     public Mono<Void> update(GenAggregateCommand command) {
-        return update(command, null, null);
-    }
-
-    public Mono<Void> update(GenAggregateCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.requireUpdateKey(GenAggregateCommand.class, command)
                 .then(Mono.defer(() -> genAggregateDomainRepository.load(new AggregateId(command.getId()))))
                 

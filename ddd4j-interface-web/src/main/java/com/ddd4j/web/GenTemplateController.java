@@ -4,7 +4,6 @@ import com.ddd4j.application.service.gen.GenTemplateCommandService;
 import com.ddd4j.application.service.gen.GenTemplateQueryService;
 import com.ddd4j.application.service.gen.dto.GenTemplateCommand;
 import com.ddd4j.application.service.gen.dto.GenTemplatePageQuery;
-import com.ddd4j.application.service.permissionMenu.MenuIdRequestFilter;
 import com.ddd4j.domain.util.ApiResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.validation.annotation.Validated;
@@ -23,27 +22,23 @@ public class GenTemplateController {
     private final GenTemplateCommandService genTemplateCommandService;
 
     @PostMapping("/index")
-    public Mono<ApiResponse> index(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
-                                       @RequestBody @Validated Mono<GenTemplatePageQuery> query) {
-        return ApiResponse.validated(query, q -> genTemplateQueryService.index(menuId, q));
+    public Mono<ApiResponse> index(@RequestBody @Validated Mono<GenTemplatePageQuery> query) {
+        return ApiResponse.validated(query, genTemplateQueryService::index);
     }
 
     @PostMapping("/recycle")
-    public Mono<ApiResponse> recycle(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
-                                        @RequestBody @Validated Mono<GenTemplatePageQuery> query) {
-        return ApiResponse.validated(query, q -> genTemplateQueryService.recycle(menuId, q));
+    public Mono<ApiResponse> recycle(@RequestBody @Validated Mono<GenTemplatePageQuery> query) {
+        return ApiResponse.validated(query, genTemplateQueryService::recycle);
     }
 
     @PostMapping("/create")
-    public Mono<ApiResponse> create(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
-                                    @RequestBody GenTemplateCommand command) {
-        return ApiResponse.ok(genTemplateCommandService.create(command, menuId, "/gen/template/create"));
+    public Mono<ApiResponse> create(@RequestBody GenTemplateCommand command) {
+        return ApiResponse.ok(genTemplateCommandService.create(command));
     }
 
     @PutMapping("/update")
-    public Mono<ApiResponse> update(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
-                                    @RequestBody GenTemplateCommand command) {
-        return ApiResponse.ok(genTemplateCommandService.update(command, menuId, "/gen/template/update"));
+    public Mono<ApiResponse> update(@RequestBody GenTemplateCommand command) {
+        return ApiResponse.ok(genTemplateCommandService.update(command));
     }
 
     @PostMapping("/delete")

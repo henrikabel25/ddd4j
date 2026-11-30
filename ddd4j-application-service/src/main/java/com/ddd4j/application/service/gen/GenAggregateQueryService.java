@@ -33,7 +33,7 @@ public class GenAggregateQueryService {
     private final ColumnCriteriaGuard columnCriteriaGuard;
 
 
-    public Mono<ColumnScopedPageResponse> index(Long menuId, GenAggregatePageQuery query) {
+    public Mono<ColumnScopedPageResponse> index(GenAggregatePageQuery query) {
         if (ObjectUtils.isEmpty(query.getInfoId())) {
             return Mono.empty();
         }

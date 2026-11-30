@@ -32,7 +32,7 @@ public class GenTemplateQueryService {
     private final ColumnCriteriaGuard columnCriteriaGuard;
 
 
-    public Mono<ColumnScopedPageResponse> index(Long menuId, GenTemplatePageQuery query) {
+    public Mono<ColumnScopedPageResponse> index(GenTemplatePageQuery query) {
         return columnCriteriaGuard.rejectIfHidden(GenTemplateView.class, ColumnCriteriaGuard.conditions(
                         GenTemplateQuery.Fields.templateName, query.getTemplateName()))
                 .then(rowScopeResolver.resolve(GenTemplateView.class.getCanonicalName()))
@@ -54,7 +54,7 @@ public class GenTemplateQueryService {
                 .map(ColumnScopedPageResponse::of);
     }
 
-    public Mono<ColumnScopedPageResponse> recycle(Long menuId, GenTemplatePageQuery query) {
+    public Mono<ColumnScopedPageResponse> recycle(GenTemplatePageQuery query) {
         return rowScopeResolver.resolve(GenTemplateView.class.getCanonicalName())
                 .flatMap(scopeResult -> {
                     Criteria criteria = Criteria.where(GenTemplateQuery.Fields.deleteStatus).is(true);

@@ -4,7 +4,6 @@ import com.ddd4j.application.service.dict.SysDictItemCommandService;
 import com.ddd4j.application.service.dict.SysDictItemQueryService;
 import com.ddd4j.application.service.dict.dto.SysDictItemCommand;
 import com.ddd4j.application.service.dict.dto.SysDictItemPageQuery;
-import com.ddd4j.application.service.permissionMenu.MenuIdRequestFilter;
 import com.ddd4j.domain.util.ApiResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.validation.annotation.Validated;
@@ -23,27 +22,23 @@ public class SysDictItemController {
     private final SysDictItemCommandService sysDictItemCommandService;
 
     @PostMapping("/index")
-    public Mono<ApiResponse> index(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
-                                       @RequestBody @Validated Mono<SysDictItemPageQuery> query) {
-        return ApiResponse.validated(query, q -> sysDictItemQueryService.index(menuId, q));
+    public Mono<ApiResponse> index(@RequestBody @Validated Mono<SysDictItemPageQuery> query) {
+        return ApiResponse.validated(query, sysDictItemQueryService::index);
     }
 
     @PostMapping("/recycle")
-    public Mono<ApiResponse> recycle(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
-                                        @RequestBody @Validated Mono<SysDictItemPageQuery> query) {
-        return ApiResponse.validated(query, q -> sysDictItemQueryService.recycle(menuId, q));
+    public Mono<ApiResponse> recycle(@RequestBody @Validated Mono<SysDictItemPageQuery> query) {
+        return ApiResponse.validated(query, sysDictItemQueryService::recycle);
     }
 
     @PostMapping("/create")
-    public Mono<ApiResponse> create(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
-                                    @RequestBody SysDictItemCommand command) {
-        return ApiResponse.ok(sysDictItemCommandService.create(command, menuId, "/sys/dict/item/create"));
+    public Mono<ApiResponse> create(@RequestBody SysDictItemCommand command) {
+        return ApiResponse.ok(sysDictItemCommandService.create(command));
     }
 
     @PutMapping("/update")
-    public Mono<ApiResponse> update(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
-                                    @RequestBody SysDictItemCommand command) {
-        return ApiResponse.ok(sysDictItemCommandService.update(command, menuId, "/sys/dict/item/update"));
+    public Mono<ApiResponse> update(@RequestBody SysDictItemCommand command) {
+        return ApiResponse.ok(sysDictItemCommandService.update(command));
     }
 
     @PostMapping("/delete")

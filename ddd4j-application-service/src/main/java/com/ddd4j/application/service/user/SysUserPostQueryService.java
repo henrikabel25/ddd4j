@@ -41,7 +41,7 @@ public class SysUserPostQueryService {
                 .map(sysUserPostViewMapStruct::toViews);
     }
 
-    public Mono<ColumnScopedPageResponse> index(Long menuId, SysUserPostPageQuery query) {
+    public Mono<ColumnScopedPageResponse> index(SysUserPostPageQuery query) {
         return columnCriteriaGuard.rejectIfHidden(SysUserPostView.class, ColumnCriteriaGuard.conditions(
                         SysUserPostQuery.Fields.userId, query.getUserId(),
                         SysUserPostQuery.Fields.postId, query.getPostId()))
@@ -67,7 +67,7 @@ public class SysUserPostQueryService {
                 .map(ColumnScopedPageResponse::of);
     }
 
-    public Mono<ColumnScopedPageResponse> recycle(Long menuId, SysUserPostPageQuery query) {
+    public Mono<ColumnScopedPageResponse> recycle(SysUserPostPageQuery query) {
         Criteria baseCriteria = Criteria.where(SysUserPostQuery.Fields.deleteStatus).is(true);
         return rowScopeResolver.resolve(SysUserPostView.class.getCanonicalName())
                 .flatMap(scopeResult -> {

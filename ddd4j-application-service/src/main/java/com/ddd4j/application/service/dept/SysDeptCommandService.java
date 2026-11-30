@@ -29,10 +29,6 @@ public class SysDeptCommandService {
     private final ReactiveRedisCacheHelper reactiveRedisCacheHelper;
 
     public Mono<Long> create(SysDeptCommand command) {
-        return create(command, null, null);
-    }
-
-    public Mono<Long> create(SysDeptCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.guardCreate(SysDeptCommand.class, command)
                 .then(Mono.defer(() -> {
                     DeptBasicInfo basicInfo = new DeptBasicInfo(command.getDeptName());
@@ -46,10 +42,6 @@ public class SysDeptCommandService {
     }
 
     public Mono<Void> update(SysDeptCommand command) {
-        return update(command, null, null);
-    }
-
-    public Mono<Void> update(SysDeptCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.requireUpdateKey(SysDeptCommand.class, command)
                 .then(Mono.defer(() -> sysDeptDomainRepository.load(new DeptId(command.getId()))))
                 .flatMap(domain -> columnScopeWriteGuard.guardUpdate(SysDeptCommand.class, command, domain)

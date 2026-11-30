@@ -26,10 +26,6 @@ public class GenTemplateCommandService {
     private final ColumnScopeWriteGuard columnScopeWriteGuard;
 
     public Mono<Long> create(GenTemplateCommand command) {
-        return create(command, null, null);
-    }
-
-    public Mono<Long> create(GenTemplateCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.guardCreate(GenTemplateCommand.class, command)
                 .then(Mono.defer(() -> {
                     TemplateInfo info = new TemplateInfo(command.getTemplateName(), command.getTemplateContent());
@@ -40,10 +36,6 @@ public class GenTemplateCommandService {
     }
 
     public Mono<Void> update(GenTemplateCommand command) {
-        return update(command, null, null);
-    }
-
-    public Mono<Void> update(GenTemplateCommand command, Long menuId, String apiPath) {
         return columnScopeWriteGuard.requireUpdateKey(GenTemplateCommand.class, command)
                 .then(Mono.defer(() -> genTemplateDomainRepository.load(new TemplateId(command.getId()))))
                 

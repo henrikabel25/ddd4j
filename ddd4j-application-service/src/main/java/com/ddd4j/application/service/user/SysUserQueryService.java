@@ -31,7 +31,7 @@ public class SysUserQueryService {
 
     private final ColumnCriteriaGuard columnCriteriaGuard;
 
-    public Mono<ColumnScopedPageResponse> index(Long menuId, SysUserPageQuery query) {
+    public Mono<ColumnScopedPageResponse> index(SysUserPageQuery query) {
         Criteria baseCriteria = buildIndexBaseCriteria(query);
         return columnCriteriaGuard.rejectIfHidden(SysUserView.class, ColumnCriteriaGuard.conditions(
                         SysUserQuery.Fields.username, query.getUsername(),
@@ -63,7 +63,7 @@ public class SysUserQueryService {
         return baseCriteria;
     }
 
-    public Mono<ColumnScopedPageResponse> recycle(Long menuId, SysUserPageQuery query) {
+    public Mono<ColumnScopedPageResponse> recycle(SysUserPageQuery query) {
         Criteria baseCriteria = Criteria.where(SysUserPageQuery.Fields.deleteStatus).is(true);
         return rowScopeResolver.resolve(SysUserView.class.getCanonicalName())
                 .flatMap(scopeResult -> {

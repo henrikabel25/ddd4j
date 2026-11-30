@@ -4,7 +4,6 @@ import com.ddd4j.application.service.menu.SysMenuCommandService;
 import com.ddd4j.application.service.menu.SysMenuQueryService;
 import com.ddd4j.application.service.menu.dto.SysMenuCommand;
 import com.ddd4j.application.service.menu.dto.SysMenuQuery;
-import com.ddd4j.application.service.permissionMenu.MenuIdRequestFilter;
 import com.ddd4j.domain.util.ApiResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
@@ -22,15 +21,13 @@ public class SysMenuController {
     private final SysMenuCommandService sysMenuCommandService;
 
     @PostMapping("/index")
-    public Mono<ApiResponse> index(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
-                                       @RequestBody Mono<SysMenuQuery> query) {
-        return ApiResponse.validated(query, q -> sysMenuQueryService.index(menuId, q));
+    public Mono<ApiResponse> index(@RequestBody Mono<SysMenuQuery> query) {
+        return ApiResponse.validated(query, sysMenuQueryService::index);
     }
 
     @PostMapping("/recycle")
-    public Mono<ApiResponse> recycle(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
-                                        @RequestBody Mono<SysMenuQuery> query) {
-        return ApiResponse.validated(query, q -> sysMenuQueryService.recycle(menuId, q));
+    public Mono<ApiResponse> recycle(@RequestBody Mono<SysMenuQuery> query) {
+        return ApiResponse.validated(query, sysMenuQueryService::recycle);
     }
 
     @PostMapping("/all")
@@ -55,15 +52,13 @@ public class SysMenuController {
     }
 
     @PostMapping("/create")
-    public Mono<ApiResponse> create(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
-                                    @RequestBody SysMenuCommand command) {
-        return ApiResponse.ok(sysMenuCommandService.create(command, menuId, "/sys/menu/create"));
+    public Mono<ApiResponse> create(@RequestBody SysMenuCommand command) {
+        return ApiResponse.ok(sysMenuCommandService.create(command));
     }
 
     @PutMapping("/update")
-    public Mono<ApiResponse> update(@RequestAttribute(value = MenuIdRequestFilter.MENU_ID_ATTRIBUTE, required = false) Long menuId,
-                                    @RequestBody SysMenuCommand command) {
-        return ApiResponse.ok(sysMenuCommandService.update(command, menuId, "/sys/menu/update"));
+    public Mono<ApiResponse> update(@RequestBody SysMenuCommand command) {
+        return ApiResponse.ok(sysMenuCommandService.update(command));
     }
 
     @PostMapping("/delete")
