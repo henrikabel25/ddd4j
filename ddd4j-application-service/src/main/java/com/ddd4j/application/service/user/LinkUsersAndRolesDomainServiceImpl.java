@@ -1,24 +1,29 @@
 package com.ddd4j.application.service.user;
 
-import com.ddd4j.application.service.user.dto.SysUserRoleView;
+import com.ddd4j.application.service.common.WriteLookupQuerySupport;
+import com.ddd4j.application.service.role.OwnerRoleGuard;
+import com.ddd4j.domain.CommandProcessor;
+import com.ddd4j.domain.CommandProcessorRegister;
+import com.ddd4j.domain.DomainEvent;
+import com.ddd4j.domain.user.commands.SysUserRoleEventCommand;
+import com.ddd4j.domain.event.ActionDomainEvent;
 import com.ddd4j.domain.role.RoleId;
 import com.ddd4j.domain.user.*;
 import com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.CollectionUtils;
+import org.springframework.transaction.ReactiveTransactionManager;
+import org.springframework.transaction.reactive.TransactionalOperator;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
-
 import java.util.List;
+import java.util.Objects;
+import java.util.function.Supplier;
 
 @Component
 @RequiredArgsConstructor
 public class LinkUsersAndRolesDomainServiceImpl implements LinkUsersAndRolesDomainService {
-
-    private final SysUserRoleQueryService sysUserRoleQueryService;
-
-    private final WipeSysUserRoleByIdsDomainService wipeSysUserRoleByIdsDomainService;
 
     private final SysUserRoleDomainRepository sysUserRoleDomainRepository;
 
@@ -26,33 +31,73 @@ public class LinkUsersAndRolesDomainServiceImpl implements LinkUsersAndRolesDoma
 
     private final ReactiveRedisCacheHelper reactiveRedisCacheHelper;
 
+    @Autowired(required = false)
+    private WriteLookupQuerySupport writeLookupQuerySupport;
+
+    @Autowired(required = false)
+    private OwnerRoleGuard ownerRoleGuard;
+
+    @Autowired(required = false)
+    private ReactiveTransactionManager transactionManager;
+
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public Mono<Void> link(Long userId, List<Long> roleIds) {
-        return sysUserRoleQueryService.queryLinkUserAndRole(userId).flatMap(sysUserRoleViews -> {
-            List<Long> ids = sysUserRoleViews.stream().map(SysUserRoleView::getId).toList();
-            Mono<Void> wiped = wipeSysUserRoleByIdsDomainService.deleteByIds(ids);
-
-            List<Mono<Long>> saved = roleIds.stream()
-                    .map(rid -> {
-                        SysUserRoleDomain domain = sysUserRoleDomainFactory.newInstance(
-                                new UserId(userId),
-                                new RoleId(rid),
-                                null
-                        );
-                        domain.create();
-                        return sysUserRoleDomainRepository.save(domain);
-                    })
-                    .toList();
-
-            return wiped.then(Mono.when(saved)).then();
-        }).then(invalidateSubjectLinkCaches());
+        if (userId == null) {
+            return Mono.error(new IllegalArgumentException("userId must not be null"));
+        }
+        List<Long> desiredRoleIds = roleIds == null ? List.of()
+                : roleIds.stream().filter(Objects::nonNull).distinct().toList();
+        return inTransaction(() -> {
+                    if (writeLookupQuerySupport == null) {
+                        return Mono.error(new IllegalStateException("Write lookup support is unavailable"));
+                    }
+                    Mono<Void> guard = ownerRoleGuard == null ? Mono.empty()
+                            : ownerRoleGuard.guardUserRoleReplacement(userId, desiredRoleIds);
+                    return guard.then(writeLookupQuerySupport.userRolesByUser(userId)
+                            .flatMapMany(Flux::fromIterable)
+                            .filter(domain -> domain.getUserId() != null
+                                    && userId.equals(domain.getUserId().value()))
+                            .concatMap(domain -> {
+                                SysUserRoleEventCommand command = new SysUserRoleEventCommand();
+                                command.setEventAction(ActionDomainEvent.WIPED);
+                                command.setEntityId(domain.getUserRoleId().value());
+                                command.setId(domain.getUserRoleId().value());
+                                CommandProcessor<SysUserRoleDomain, SysUserRoleEventCommand> processor =
+                                        CommandProcessorRegister.mappingCommandProcessor(command);
+                                List<DomainEvent> events = processor.process(domain, command);
+                                for (DomainEvent event : events) {
+                                    domain.apply(event);
+                                }
+                                return sysUserRoleDomainRepository.save(domain);
+                            })
+                            .thenMany(Flux.fromIterable(desiredRoleIds)
+                                    .concatMap(roleId -> {
+                                        SysUserRoleDomain domain = sysUserRoleDomainFactory.newInstance(
+                                                new UserId(userId), new RoleId(roleId), null);
+                                        SysUserRoleEventCommand command = new SysUserRoleEventCommand();
+                                        command.setEventAction(ActionDomainEvent.CREATED);
+                                        command.setUserId(userId);
+                                        command.setRoleId(roleId);
+                                        CommandProcessor<SysUserRoleDomain, SysUserRoleEventCommand> processor =
+                                                CommandProcessorRegister.mappingCommandProcessor(command);
+                                        List<DomainEvent> events = processor.process(domain, command);
+                                        for (DomainEvent event : events) {
+                                            domain.apply(event);
+                                        }
+                                        return sysUserRoleDomainRepository.save(domain);
+                                    }))
+                            .then());
+                })
+                .then(Mono.defer(this::invalidateSubjectLinkCaches));
     }
 
-    /**
-     * 角色关联变更后失效相关缓存：列级/行级范围解析缓存（role 维度主体匹配）、
-     * 用户鉴权缓存与菜单树缓存（登录装配的权限码/菜单随角色变化）。
-     */
+    private <T> Mono<T> inTransaction(Supplier<Mono<T>> supplier) {
+        if (transactionManager == null) {
+            return supplier.get();
+        }
+        return TransactionalOperator.create(transactionManager).transactional(Mono.defer(supplier));
+    }
+
     private Mono<Void> invalidateSubjectLinkCaches() {
         return reactiveRedisCacheHelper.deleteCache("col:scope:*").onErrorResume(e -> Mono.empty())
                 .then(reactiveRedisCacheHelper.deleteCache("row:scope:*").onErrorResume(e -> Mono.empty()))
