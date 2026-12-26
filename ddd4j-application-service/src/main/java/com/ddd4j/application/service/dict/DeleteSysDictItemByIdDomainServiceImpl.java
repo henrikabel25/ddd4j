@@ -1,15 +1,23 @@
 package com.ddd4j.application.service.dict;
 
-import com.ddd4j.domain.auth.ReactiveSecurityUtils;
+import com.ddd4j.domain.CommandProcessor;
+import com.ddd4j.domain.CommandProcessorRegister;
+import com.ddd4j.domain.DomainEvent;
 import com.ddd4j.domain.dict.DeleteSysDictItemByIdDomainService;
 import com.ddd4j.domain.dict.DictItemId;
+import com.ddd4j.domain.dict.SysDictItemDomain;
 import com.ddd4j.domain.dict.SysDictItemDomainRepository;
+import com.ddd4j.domain.dict.commands.SysDictItemDeleteCommand;
+import com.ddd4j.domain.event.EventPublisher;
+import com.ddd4j.domain.event.EventTable;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.ReactiveTransactionManager;
+import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
-
 import java.util.List;
+import java.util.Objects;
 
 @Component
 @RequiredArgsConstructor
@@ -17,13 +25,35 @@ public class DeleteSysDictItemByIdDomainServiceImpl implements DeleteSysDictItem
 
     private final SysDictItemDomainRepository sysDictItemDomainRepository;
 
+    private final EventPublisher eventPublisher;
+
+    private final ReactiveTransactionManager transactionManager;
+
     @Override
     public Mono<Void> deleteByIds(List<Long> ids) {
-        return Flux.fromIterable(ids)
-                .flatMap(id -> sysDictItemDomainRepository.load(new DictItemId(id))
-                        .flatMap(domain -> {
-                            domain.delete();
-                            return sysDictItemDomainRepository.save(domain);
-                        }), ReactiveSecurityUtils.concurrency()).then();
+        if (ids == null || ids.isEmpty()) {
+            return Mono.empty();
+        }
+        return transactionalOperator().transactional(
+                Flux.fromIterable(ids)
+                        .filter(Objects::nonNull)
+                        .distinct()
+                        .concatMap(id -> sysDictItemDomainRepository.load(new DictItemId(id))
+                                .flatMap(domain -> {
+                                    SysDictItemDeleteCommand command = new SysDictItemDeleteCommand();
+                                    command.setEntityId(id);
+                                    CommandProcessor<SysDictItemDomain, SysDictItemDeleteCommand> processor =
+                                            CommandProcessorRegister.mappingCommandProcessor(command);
+                                    List<DomainEvent> events = processor.process(domain, command);
+                                    for (DomainEvent event : events) {
+                                        domain.apply(event);
+                                    }
+                                    return sysDictItemDomainRepository.save(domain);
+                                }))
+                        .then());
+    }
+
+    private TransactionalOperator transactionalOperator() {
+        return TransactionalOperator.create(transactionManager);
     }
 }
