@@ -9,6 +9,7 @@ import com.ddd4j.application.service.permissionColumn.dto.PermissionColumnRuleCo
 import com.ddd4j.application.service.permissionColumn.dto.SaveMenuRulesCommand;
 import com.ddd4j.application.service.role.OwnerRoleChecker;
 import com.ddd4j.domain.auth.ReactiveSecurityUtils;
+import com.ddd4j.domain.datasource.DataSourceRoute;
 import com.ddd4j.domain.event.ActionDomainEvent;
 import com.ddd4j.domain.menu.exception.MenuPermissionDeniedException;
 import com.ddd4j.domain.permissionColumn.ColumnRuleAction;
@@ -768,7 +769,7 @@ public class PermissionColumnRuleApplicationService {
             if (writeLookupQuerySupport == null) {
                 return Mono.error(new IllegalStateException("Write lookup support is unavailable"));
             }
-            return inTransaction(() -> doCascadeRemoveSubjectsEvent(distinctIds, dimension))
+            return DataSourceRoute.write(inTransaction(() -> doCascadeRemoveSubjectsEvent(distinctIds, dimension)))
                     .then(invalidateAfterCommit());
         }
         return legacyCascadeRemoveSubjects(subjectIds, dimension).then(invalidateGrantCaches());

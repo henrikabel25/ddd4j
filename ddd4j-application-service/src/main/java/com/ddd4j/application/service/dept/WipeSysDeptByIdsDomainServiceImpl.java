@@ -1,13 +1,12 @@
 package com.ddd4j.application.service.dept;
 
 import com.ddd4j.application.service.dept.dto.SysDeptView;
-import com.ddd4j.application.service.permissionColumn.PermissionColumnRuleCommandService;
+import com.ddd4j.application.service.permissionColumn.PermissionColumnRuleApplicationService;
 import com.ddd4j.domain.dept.WipeSysDeptByIdsDomainService;
 import com.ddd4j.domain.util.ReactiveTreeUtils;
 import com.ddd4j.infrastructure.persistence.r2dbc.SysDeptRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -21,10 +20,9 @@ public class WipeSysDeptByIdsDomainServiceImpl implements WipeSysDeptByIdsDomain
 
     private final SysDeptQueryService sysDeptQueryService;
 
-    private final PermissionColumnRuleCommandService permissionColumnRuleCommandService;
+    private final PermissionColumnRuleApplicationService permissionColumnRuleApplicationService;
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public Mono<Void> deleteByIds(List<Long> ids) {
         return sysDeptQueryService.queryAllDept()
                 .flatMap(ds -> Flux.fromIterable(ids)
@@ -35,6 +33,6 @@ public class WipeSysDeptByIdsDomainServiceImpl implements WipeSysDeptByIdsDomain
                         }).distinct().collectList())
                 .flatMap(allIds -> Flux.fromIterable(allIds)
                         .flatMap(sysDeptRepository::deleteById).then()
-                        .then(permissionColumnRuleCommandService.cascadeRemoveDeptIds(allIds)));
+                        .then(permissionColumnRuleApplicationService.cascadeRemoveDeptIds(allIds)));
     }
 }
