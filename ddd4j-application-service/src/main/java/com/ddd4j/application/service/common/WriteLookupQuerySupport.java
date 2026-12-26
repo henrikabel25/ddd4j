@@ -81,6 +81,18 @@ public class WriteLookupQuerySupport {
 
     private final PermissionColumnRuleDomainRepository permissionColumnRuleDomainRepository;
 
+    public Mono<Void> lockOwnerGuard() {
+        return indexStore.lockOwnerGuard();
+    }
+
+    public Mono<Void> lockQueryKey(String entityType, String lookupType, String lookupKey) {
+        return indexStore.lockQueryKey(entityType, lookupType, lookupKey);
+    }
+
+    public Mono<Void> lockEntityMarker(String entityType, Long entityId) {
+        return indexStore.lockEntityMarker(entityType, entityId);
+    }
+
     public Mono<SysUserDomain> loadUser(Long id) {
         return id == null ? Mono.empty() : sysUserDomainRepository.load(new UserId(id));
     }
