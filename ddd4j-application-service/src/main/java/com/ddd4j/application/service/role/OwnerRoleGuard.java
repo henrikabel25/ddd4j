@@ -306,14 +306,15 @@ public class OwnerRoleGuard {
         afterLinks.stream().map(OwnerLink::userId).filter(Objects::nonNull).forEach(candidateUserIds::add);
         return userStateLoader.apply(candidateUserIds)
                 .flatMap(userStates -> {
-                    Predicate<Long> enabled = userId -> userId != null
-                            && !plan.invalidatedUserIds().contains(userId)
+                    Predicate<Long> stateEnabled = userId -> userId != null
                             && userStates.getOrDefault(userId, new UserState(userId, false)).enabled();
-                    boolean beforeValid = currentLinks.stream().anyMatch(link -> enabled.test(link.userId()));
-                    boolean afterValid = afterLinks.stream().anyMatch(link -> enabled.test(link.userId()));
+                    Predicate<Long> afterEnabled = userId -> stateEnabled.test(userId)
+                            && !plan.invalidatedUserIds().contains(userId);
+                    boolean beforeValid = currentLinks.stream().anyMatch(link -> stateEnabled.test(link.userId()));
+                    boolean afterValid = afterLinks.stream().anyMatch(link -> afterEnabled.test(link.userId()));
                     if (afterValid) {
                         long enabledCount = afterLinks.stream()
-                                .filter(link -> enabled.test(link.userId()))
+                                .filter(link -> afterEnabled.test(link.userId()))
                                 .map(OwnerLink::userId)
                                 .distinct()
                                 .count();
