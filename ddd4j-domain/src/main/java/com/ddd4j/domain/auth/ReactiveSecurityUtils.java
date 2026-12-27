@@ -21,6 +21,13 @@ public final class ReactiveSecurityUtils {
                 .switchIfEmpty(Mono.error(new AccessDeniedException("No authenticated user")));
     }
 
+    public static Mono<String> getCurrentUsername() {
+        return getCurrentUser()
+                .map(AuthUser::getUsername)
+                .defaultIfEmpty("system")
+                .onErrorResume(e -> Mono.just("system"));
+    }
+
     public static Mono<Long> getCurrentUserId() {
         return getCurrentUser().map(u -> u.getUserId().value());
     }

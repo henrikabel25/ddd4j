@@ -1,7 +1,7 @@
 package com.ddd4j.application.service.dept;
 
 import com.ddd4j.application.service.dept.dto.SysDeptView;
-import com.ddd4j.application.service.permissionColumn.PermissionColumnRuleCommandService;
+import com.ddd4j.application.service.permissionColumn.PermissionColumnRuleApplicationService;
 import com.ddd4j.domain.auth.ReactiveSecurityUtils;
 import com.ddd4j.domain.dept.DeleteSysDeptByIdDomainService;
 import com.ddd4j.domain.dept.DeptId;
@@ -22,7 +22,7 @@ public class DeleteSysDeptByIdDomainServiceImpl implements DeleteSysDeptByIdDoma
 
     private final SysDeptQueryService sysDeptQueryService;
 
-    private final PermissionColumnRuleCommandService permissionColumnRuleCommandService;
+    private final PermissionColumnRuleApplicationService permissionColumnRuleApplicationService;
 
     @Override
     public Mono<Void> deleteByIds(List<Long> ids) {
@@ -37,6 +37,6 @@ public class DeleteSysDeptByIdDomainServiceImpl implements DeleteSysDeptByIdDoma
                             domain.delete();
                             return sysDeptDomainRepository.save(domain);
                         }), ReactiveSecurityUtils.concurrency()).then()
-                        .then(permissionColumnRuleCommandService.cascadeRemoveDeptIds(allIds)));
+                        .then(permissionColumnRuleApplicationService.cascadeRemoveDeptIds(allIds)));
     }
 }

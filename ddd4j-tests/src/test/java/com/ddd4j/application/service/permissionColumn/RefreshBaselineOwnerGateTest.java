@@ -37,7 +37,7 @@ class RefreshBaselineOwnerGateTest {
 
     private OwnerRoleChecker ownerRoleChecker;
     private ColumnInventoryScanner scanner;
-    private PermissionColumnRuleCommandService service;
+    private PermissionColumnRuleApplicationService service;
     private MessageSource messageSource;
 
     @BeforeEach
@@ -49,7 +49,7 @@ class RefreshBaselineOwnerGateTest {
             Object[] args = invocation.getArgument(1);
             return "Column permission inventory refreshed: View " + args[0] + ", Command " + args[1];
         });
-        service = new PermissionColumnRuleCommandService(
+        service = new PermissionColumnRuleApplicationService(
                 mock(PermissionColumnRuleDomainRepository.class),
                 mock(PermissionColumnRuleDomainFactory.class),
                 mock(DeletePermissionColumnRuleDomainService.class),

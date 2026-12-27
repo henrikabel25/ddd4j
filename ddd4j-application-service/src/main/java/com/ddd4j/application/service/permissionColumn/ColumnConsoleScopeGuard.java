@@ -1,14 +1,20 @@
 package com.ddd4j.application.service.permissionColumn;
 
+import com.ddd4j.application.service.common.WriteLookupQuerySupport;
 import com.ddd4j.application.service.permissionMenu.MenuScopeValidator;
 import com.ddd4j.application.service.role.OwnerRoleChecker;
 import com.ddd4j.domain.auth.ReactiveSecurityUtils;
+import com.ddd4j.domain.datasource.DataSourceRoute;
+import com.ddd4j.domain.menu.SysMenuDomain;
+import com.ddd4j.domain.menu.SysMenuDomainRepository;
 import com.ddd4j.domain.menu.exception.MenuPermissionDeniedException;
 import com.ddd4j.infrastructure.persistence.entity.SysMenuEntity;
 import com.ddd4j.infrastructure.persistence.r2dbc.SysMenuRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.Collection;
@@ -37,6 +43,12 @@ public class ColumnConsoleScopeGuard {
     private final OwnerRoleChecker ownerRoleChecker;
 
     private final ColumnScopeResolver columnScopeResolver;
+
+    @Autowired(required = false)
+    private SysMenuDomainRepository sysMenuDomainRepository;
+
+    @Autowired(required = false)
+    private WriteLookupQuerySupport writeLookupQuerySupport;
 
     public Mono<Boolean> isOwner() {
         return ReactiveSecurityUtils.getCurrentUserId()
@@ -111,6 +123,12 @@ public class ColumnConsoleScopeGuard {
     }
 
     private Mono<Map<String, Long>> pageMenuIdsByComponent() {
+        return Mono.deferContextual(context -> DataSourceRoute.isWrite(context)
+                ? pageMenuIdsByComponentFromEvents()
+                : pageMenuIdsByComponentFromRead());
+    }
+
+    private Mono<Map<String, Long>> pageMenuIdsByComponentFromRead() {
         return sysMenuRepository.findByMenuTypeAndDeleteStatus(MENU_TYPE_PAGE, false)
                 .collectList()
                 .map(menus -> {
@@ -118,6 +136,54 @@ public class ColumnConsoleScopeGuard {
                     for (SysMenuEntity menu : menus) {
                         if (menu.getComponent() != null) {
                             byComponent.putIfAbsent(normalizePagePath(menu.getComponent()), menu.getId());
+                        }
+                    }
+                    return byComponent;
+                });
+    }
+
+    private Mono<Map<String, Long>> pageMenuIdsByComponentFromEvents() {
+        if (sysMenuDomainRepository == null || writeLookupQuerySupport == null) {
+            return Mono.error(new IllegalStateException("System menu event repository is unavailable"));
+        }
+        Set<String> rawComponents = new LinkedHashSet<>();
+        for (String pagePath : scanBaseline.pagePaths()) {
+            if (pagePath == null) {
+                continue;
+            }
+            String normalized = normalizePagePath(pagePath);
+            if (!normalized.isEmpty()) {
+                rawComponents.add(pagePath);
+                rawComponents.add(normalized);
+                rawComponents.add(normalized + "/index");
+            }
+        }
+        if (rawComponents.isEmpty()) {
+            return Mono.just(Map.of());
+        }
+        return Flux.fromIterable(rawComponents)
+                .concatMap(writeLookupQuerySupport::menusByComponent)
+                .flatMapIterable(list -> list)
+                .map(SysMenuDomain::getMenuId)
+                .filter(java.util.Objects::nonNull)
+                .map(id -> id.value())
+                .filter(java.util.Objects::nonNull)
+                .collectList()
+                .flatMap(writeLookupQuerySupport::menusByIds)
+                .map(domains -> {
+                    Map<String, Long> byComponent = new LinkedHashMap<>();
+                    for (SysMenuDomain menu : domains) {
+                        if (Boolean.TRUE.equals(menu.getDeleteStatus())
+                                || menu.getMenuId() == null || menu.getMenuId().value() == null) {
+                            continue;
+                        }
+                        if (menu.getMenuExtendInfo() == null
+                                || !Integer.valueOf(MENU_TYPE_PAGE).equals(menu.getMenuExtendInfo().menuType())) {
+                            continue;
+                        }
+                        String component = menu.getMenu() == null ? null : menu.getMenu().component();
+                        if (component != null) {
+                            byComponent.putIfAbsent(normalizePagePath(component), menu.getMenuId().value());
                         }
                     }
                     return byComponent;

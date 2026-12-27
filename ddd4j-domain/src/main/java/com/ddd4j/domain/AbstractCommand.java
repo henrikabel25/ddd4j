@@ -1,4 +1,11 @@
 package com.ddd4j.domain;
 
-public class AbstractCommand {
+import lombok.Data;
+
+@Data
+public abstract class AbstractCommand {
+
+    private Long requestId;
+
+    private Long entityId;
 }

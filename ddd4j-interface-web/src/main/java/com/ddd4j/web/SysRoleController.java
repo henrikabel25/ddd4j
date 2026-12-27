@@ -1,7 +1,10 @@
 package com.ddd4j.web;
 
 
-import com.ddd4j.application.service.role.SysRoleCommandService;
+import com.ddd4j.domain.role.commands.SysRoleEventCommand;
+import com.ddd4j.domain.datasource.Query;
+import com.ddd4j.domain.datasource.Command;
+import com.ddd4j.application.service.role.SysRoleApplicationService;
 import com.ddd4j.application.service.role.SysRoleQueryService;
 import com.ddd4j.application.service.role.dto.SysRoleCommand;
 import com.ddd4j.application.service.role.dto.SysRolePageQuery;
@@ -19,47 +22,55 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SysRoleController {
 
-    private final SysRoleCommandService sysRoleCommandService;
+    private final SysRoleApplicationService sysRoleApplicationService;
 
     private final SysRoleQueryService sysRoleQueryService;
 
     @PostMapping("/index")
+    @Query
     public Mono<ApiResponse> index(@Validated @RequestBody Mono<SysRolePageQuery> query) {
         return ApiResponse.validated(query, sysRoleQueryService::index);
     }
 
     @PostMapping("/recycle")
+    @Query
     public Mono<ApiResponse> recycle(@Validated @RequestBody Mono<SysRolePageQuery> query) {
         return ApiResponse.validated(query, sysRoleQueryService::recycle);
     }
 
     @PostMapping("/all")
+    @Query
     public Mono<ApiResponse> all() {
         return ApiResponse.ok(sysRoleQueryService.getAllRole());
     }
 
     @PostMapping("/create")
-    public Mono<ApiResponse> create(@RequestBody SysRoleCommand command) {
-        return ApiResponse.ok(sysRoleCommandService.createRole(command));
+    @Command
+    public Mono<ApiResponse> create(@RequestBody SysRoleEventCommand command) {
+        return ApiResponse.ok(sysRoleApplicationService.createRole(command));
     }
 
     @PutMapping("/update")
+    @Command
     public Mono<ApiResponse> update(@RequestBody SysRoleCommand command) {
-        return ApiResponse.ok(sysRoleCommandService.updateRole(command));
+        return ApiResponse.ok(sysRoleApplicationService.updateRole(command));
     }
 
     @PostMapping("/delete")
+    @Command
     public Mono<ApiResponse> delete(@RequestParam("ids") List<Long> ids) {
-        return ApiResponse.ok(sysRoleCommandService.deleteRole(ids));
+        return ApiResponse.ok(sysRoleApplicationService.deleteRole(ids));
     }
 
     @PostMapping("/restore")
+    @Command
     public Mono<ApiResponse> restore(@RequestParam("ids") List<Long> ids) {
-        return ApiResponse.ok(sysRoleCommandService.restore(ids));
+        return ApiResponse.ok(sysRoleApplicationService.restore(ids));
     }
 
     @DeleteMapping("/wipe")
+    @Command
     public Mono<ApiResponse> wipe(@RequestParam List<Long> ids) {
-        return ApiResponse.ok(sysRoleCommandService.wipe(ids));
+        return ApiResponse.ok(sysRoleApplicationService.wipe(ids));
     }
 }

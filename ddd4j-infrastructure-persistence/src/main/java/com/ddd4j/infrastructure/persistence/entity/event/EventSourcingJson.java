@@ -1,19 +1,21 @@
-package com.ddd4j.infrastructure.persistence.event;
+package com.ddd4j.infrastructure.persistence.entity.event;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ddd4j.domain.event.EventSourcingException;
 import com.ddd4j.domain.util.ErrorCode;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
 public class EventSourcingJson {
 
-    private final ObjectMapper objectMapper;
+    private static final ObjectMapper objectMapper = new ObjectMapper()
+            .registerModule(new JavaTimeModule())
+            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
 
-    public EventSourcingJson(ObjectMapper objectMapper) {
-        this.objectMapper = objectMapper.copy();
-        this.objectMapper.findAndRegisterModules();
-    }
-    public String toJson(Object object) {
+    public static String toJson(Object object) {
         try {
             return objectMapper.writeValueAsString(object);
         } catch (JsonProcessingException e) {
@@ -21,7 +23,8 @@ public class EventSourcingJson {
                     object.getClass().getName());
         }
     }
-    public <T> T toObject(String json, Class<T> clazz) {
+
+    public static <T> T toObject(String json, Class<T> clazz) {
         try {
             return objectMapper.readValue(json, clazz);
         } catch (JsonProcessingException e) {

@@ -18,7 +18,7 @@ import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 import static org.junit.jupiter.api.Assertions.*;
 
-class SysUserPostCommandServiceTest {
+class SysUserPostApplicationServiceTest {
 
     private com.ddd4j.domain.user.SysUserPostDomainRepository sysUserPostDomainRepository;
     private com.ddd4j.infrastructure.persistence.r2dbc.SysUserPostRepository sysUserPostRepository;
@@ -27,7 +27,7 @@ class SysUserPostCommandServiceTest {
     private com.ddd4j.domain.user.DeleteSysUserPostByIdsDomainService deleteSysUserPostByIdsDomainService;
     private com.ddd4j.domain.user.RestoreSysUserPostByIdsDomainService restoreSysUserPostByIdsDomainService;
 
-    private SysUserPostCommandService service;
+    private SysUserPostApplicationService service;
 
     @SuppressWarnings("unchecked")
     private static Answer<Object> defaultAnswer() {
@@ -52,7 +52,7 @@ class SysUserPostCommandServiceTest {
         deleteSysUserPostByIdsDomainService = Mockito.mock(com.ddd4j.domain.user.DeleteSysUserPostByIdsDomainService.class, defaultAnswer());
         restoreSysUserPostByIdsDomainService = Mockito.mock(com.ddd4j.domain.user.RestoreSysUserPostByIdsDomainService.class, defaultAnswer());
         com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper reactiveRedisCacheHelper = Mockito.mock(com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper.class, defaultAnswer());
-        service = new SysUserPostCommandService(sysUserPostDomainRepository, sysUserPostRepository, sysUserPostDomainFactory, wipeSysUserPostByIdsDomainService, deleteSysUserPostByIdsDomainService, restoreSysUserPostByIdsDomainService, reactiveRedisCacheHelper);
+        service = new SysUserPostApplicationService(sysUserPostDomainRepository, sysUserPostRepository, sysUserPostDomainFactory, wipeSysUserPostByIdsDomainService, deleteSysUserPostByIdsDomainService, restoreSysUserPostByIdsDomainService, reactiveRedisCacheHelper);
     }
 
     @Test

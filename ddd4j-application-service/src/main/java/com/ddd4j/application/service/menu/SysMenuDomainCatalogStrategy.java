@@ -19,6 +19,9 @@ public class SysMenuDomainCatalogStrategy implements SysMenuDomainStrategy {
         Catalog ca = new Catalog(catalog.menuRedirect());
         domain.setCatalog(ca);
 
+        Menu m = new Menu(menu.menuPath(), menu.component(), menu.affixTab(), menu.noBasicLayout(), menu.embedded());
+        domain.setMenu(m);
+
         MenuExtendInfo extendInfo = new MenuExtendInfo(menuExtendInfo.order(), menuExtendInfo.title(), menuExtendInfo.menuType(), menuExtendInfo.icon(), menuExtendInfo.menuStatus(), menuExtendInfo.visible());
         domain.setMenuExtendInfo(extendInfo);
         return domain;

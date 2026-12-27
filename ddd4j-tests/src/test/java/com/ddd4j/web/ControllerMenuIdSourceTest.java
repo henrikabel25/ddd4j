@@ -1,9 +1,9 @@
 package com.ddd4j.web;
 
 import com.ddd4j.application.service.permissionColumn.PermissionColumnPreviewService;
-import com.ddd4j.application.service.permissionColumn.PermissionColumnRuleCommandService;
+import com.ddd4j.application.service.permissionColumn.PermissionColumnRuleApplicationService;
 import com.ddd4j.application.service.permissionColumn.PermissionColumnRuleQueryService;
-import com.ddd4j.application.service.permissionColumn.StaleRulesCommandService;
+import com.ddd4j.application.service.permissionColumn.StaleRulesApplicationService;
 import com.ddd4j.application.service.permissionColumn.StaleRulesQueryService;
 import com.ddd4j.application.service.permissionMenu.MenuIdFromRequestPathResolver;
 import com.ddd4j.application.service.permissionMenu.MenuIdRequestFilter;
@@ -46,7 +46,7 @@ class ControllerMenuIdSourceTest {
     private WebTestClient client;
 
     @Autowired
-    private PermissionColumnRuleCommandService commandService;
+    private PermissionColumnRuleApplicationService commandService;
 
     @Autowired
     private MenuIdFromRequestPathResolver menuIdFromRequestPathResolver;
@@ -67,8 +67,8 @@ class ControllerMenuIdSourceTest {
         }
 
         @Bean
-        PermissionColumnRuleCommandService permissionColumnRuleCommandService() {
-            return Mockito.mock(PermissionColumnRuleCommandService.class);
+        PermissionColumnRuleApplicationService permissionColumnRuleApplicationService() {
+            return Mockito.mock(PermissionColumnRuleApplicationService.class);
         }
 
         @Bean
@@ -82,8 +82,8 @@ class ControllerMenuIdSourceTest {
         }
 
         @Bean
-        StaleRulesCommandService staleRulesCommandService() {
-            return Mockito.mock(StaleRulesCommandService.class);
+        StaleRulesApplicationService staleRulesApplicationService() {
+            return Mockito.mock(StaleRulesApplicationService.class);
         }
 
         @Bean

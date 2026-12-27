@@ -1,4 +1,19 @@
 package com.ddd4j.domain;
 
-public class DomainEvent {
+import lombok.Data;
+
+import java.time.LocalDateTime;
+
+@Data
+public abstract class DomainEvent {
+
+    private Long eventId;
+
+    private Long entityId;
+
+    private String eventType;
+
+    private LocalDateTime eventTime;
+
+    private Long sequenceNo;
 }

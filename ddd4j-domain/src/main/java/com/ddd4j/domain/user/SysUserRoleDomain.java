@@ -1,13 +1,14 @@
 package com.ddd4j.domain.user;
 
-import com.ddd4j.domain.AbstractDomainMask;
+import com.ddd4j.domain.AbstractEventSourcingAggregateRoot;
 import com.ddd4j.domain.role.RoleId;
+import com.ddd4j.domain.user.event.SysUserRoleEvent;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 @EqualsAndHashCode(callSuper = true)
 @Data
-public class SysUserRoleDomain extends AbstractDomainMask {
+public class SysUserRoleDomain extends AbstractEventSourcingAggregateRoot {
 
     private UserRoleId userRoleId;
 
@@ -25,5 +26,13 @@ public class SysUserRoleDomain extends AbstractDomainMask {
 
     public void delete() {
         super.setDeleteStatus(true);
+    }
+
+    public void apply(SysUserRoleEvent event) {
+        this.userRoleId = new UserRoleId(event.getEntityId());
+        this.userId = new UserId(event.getUserId());
+        this.roleId = new RoleId(event.getRoleId());
+        super.setDeptId(event.getDeptId());
+        super.setDeleteStatus(event.getDeleteStatus() != null ? event.getDeleteStatus() : false);
     }
 }

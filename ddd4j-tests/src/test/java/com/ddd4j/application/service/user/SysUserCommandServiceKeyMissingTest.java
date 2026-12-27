@@ -19,7 +19,7 @@ import reactor.test.StepVerifier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-class SysUserCommandServiceKeyMissingTest {
+class SysUserApplicationServiceKeyMissingTest {
 
     @Test
     void missingLocatorKeySurfacesAsBusinessErrorBeforeLoadingAggregate() {
@@ -27,7 +27,7 @@ class SysUserCommandServiceKeyMissingTest {
         ColumnScopeWriteGuard guard = Mockito.mock(ColumnScopeWriteGuard.class);
         Mockito.when(guard.requireUpdateKey(ArgumentMatchers.eq(SysUserCommand.class), ArgumentMatchers.any()))
                 .thenReturn(Mono.error(new PermissionColumnKeyMissingException()));
-        SysUserCommandService service = new SysUserCommandService(repository,
+        SysUserApplicationService service = new SysUserApplicationService(repository,
                 Mockito.mock(SysUserDomainFactory.class),
                 Mockito.mock(WipeSysUserByIdsDomainService.class),
                 Mockito.mock(PasswordEncoder.class),

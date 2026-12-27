@@ -1,12 +1,17 @@
 package com.ddd4j.domain.dict;
 
-import com.ddd4j.domain.AbstractDomainMask;
+import com.ddd4j.domain.AbstractEventSourcingAggregateRoot;
+import com.ddd4j.domain.dict.event.SysDictItemCreatedEvent;
+import com.ddd4j.domain.dict.event.SysDictItemDeletedEvent;
+import com.ddd4j.domain.dict.event.SysDictItemRestoredEvent;
+import com.ddd4j.domain.dict.event.SysDictItemUpdatedEvent;
+import com.ddd4j.domain.dict.event.SysDictItemWipedEvent;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 @EqualsAndHashCode(callSuper = true)
 @Data
-public class SysDictItemDomain extends AbstractDomainMask {
+public class SysDictItemDomain extends AbstractEventSourcingAggregateRoot {
 
     private DictItemId itemId;
 
@@ -16,18 +21,28 @@ public class SysDictItemDomain extends AbstractDomainMask {
 
     private DictItemExtendInfo itemExtendInfo;
 
-    public void create() {}
-
-    public void update(DictItemBasicInfo basicInfo, DictItemExtendInfo extendInfo) {
-        this.itemBasicInfo = basicInfo;
-        this.itemExtendInfo = extendInfo;
+    public void apply(SysDictItemCreatedEvent event) {
+        this.itemId = new DictItemId(event.getEntityId());
+        this.dictId = new DictId(event.getDictId());
+        this.itemBasicInfo = new DictItemBasicInfo(event.getItemLabel(), event.getItemValue());
+        this.itemExtendInfo = new DictItemExtendInfo(event.getSortOrder(), event.getItemStatus());
+        super.setDeleteStatus(event.getDeleteStatus() != null ? event.getDeleteStatus() : false);
     }
 
-    public void delete() {
+    public void apply(SysDictItemUpdatedEvent event) {
+        this.itemBasicInfo = new DictItemBasicInfo(event.getItemLabel(), event.getItemValue());
+        this.itemExtendInfo = new DictItemExtendInfo(event.getSortOrder(), event.getItemStatus());
+    }
+
+    public void apply(SysDictItemDeletedEvent event) {
         super.setDeleteStatus(true);
     }
 
-    public void restore() {
+    public void apply(SysDictItemRestoredEvent event) {
         super.setDeleteStatus(false);
+    }
+
+    public void apply(SysDictItemWipedEvent event) {
+        super.setDeleteStatus(true);
     }
 }

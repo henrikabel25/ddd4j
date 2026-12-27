@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
-class SysRoleCommandServiceTest {
+class SysRoleApplicationServiceTest {
 
     private SysRoleDomainRepository sysRoleDomainRepository;
     private SysRoleDomainFactory sysRoleDomainFactory;
@@ -28,7 +28,7 @@ class SysRoleCommandServiceTest {
     private RestoreSysRoleByIdDomainService restoreSysRoleByIdDomainService;
     private ColumnScopeWriteGuard columnScopeWriteGuard;
 
-    private SysRoleCommandService service;
+    private SysRoleApplicationService service;
 
     @SuppressWarnings("unchecked")
     private static Answer<Object> defaultAnswer() {
@@ -49,7 +49,7 @@ class SysRoleCommandServiceTest {
         deleteSysRoleByIdDomainService = mock(DeleteSysRoleByIdDomainService.class, defaultAnswer());
         restoreSysRoleByIdDomainService = mock(RestoreSysRoleByIdDomainService.class, defaultAnswer());
         columnScopeWriteGuard = mock(ColumnScopeWriteGuard.class, defaultAnswer());
-        service = new SysRoleCommandService(sysRoleDomainRepository, sysRoleDomainFactory,
+        service = new SysRoleApplicationService(sysRoleDomainRepository, sysRoleDomainFactory,
                 wipeSysRoleByIdsDomainService, deleteSysRoleByIdDomainService,
                 restoreSysRoleByIdDomainService, columnScopeWriteGuard);
     }

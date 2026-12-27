@@ -51,7 +51,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-class PermissionColumnRuleCommandServiceSaveTest {
+class PermissionColumnRuleApplicationServiceSaveTest {
 
     private static final String VIEW = "com.ddd4j.application.service.user.dto.SysUserView";
 
@@ -71,7 +71,7 @@ class PermissionColumnRuleCommandServiceSaveTest {
 
     private ColumnConsoleScopeGuard consoleScopeGuard;
 
-    private PermissionColumnRuleCommandService service;
+    private PermissionColumnRuleApplicationService service;
 
     @BeforeEach
     void wireMocks() {
@@ -88,7 +88,7 @@ class PermissionColumnRuleCommandServiceSaveTest {
         when(consoleScopeGuard.requireClassAccess(anyString())).thenReturn(Mono.empty());
         when(consoleScopeGuard.visibleFields(anyString()))
                 .thenReturn(Mono.just(Set.of("id", "username", "phone", "nickname")));
-        service = new PermissionColumnRuleCommandService(domainRepository, factory,
+        service = new PermissionColumnRuleApplicationService(domainRepository, factory,
                 mock(DeletePermissionColumnRuleDomainService.class), mock(RestorePermissionColumnRuleDomainService.class),
                 wipeService, repository, cacheHelper, scanBaseline, fingerprint, ownerRoleChecker,
                 mock(ColumnInventoryScanner.class), consoleScopeGuard, objectMapper,

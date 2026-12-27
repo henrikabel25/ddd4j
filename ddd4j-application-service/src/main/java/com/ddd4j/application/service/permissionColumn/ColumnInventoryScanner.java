@@ -283,6 +283,7 @@ public class ColumnInventoryScanner {
                     continue;
                 }
                 if (!service.getSimpleName().endsWith("QueryService")
+                        && !service.getSimpleName().endsWith("ApplicationService")
                         && !service.getSimpleName().endsWith("CommandService")) {
                     continue;
                 }

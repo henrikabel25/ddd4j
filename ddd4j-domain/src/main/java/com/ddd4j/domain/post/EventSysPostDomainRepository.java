@@ -1,4 +1,8 @@
 package com.ddd4j.domain.post;
 
-public interface EventSysPostDomainRepository {
+import com.ddd4j.domain.DomainRepository;
+import reactor.core.publisher.Mono;
+
+
+public interface EventSysPostDomainRepository extends DomainRepository<PostId, SysPostDomain> {
 }

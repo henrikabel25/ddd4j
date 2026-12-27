@@ -15,13 +15,13 @@ import reactor.test.StepVerifier;
 
 import java.util.Set;
 
-class StaleRulesCommandServiceTest {
+class StaleRulesApplicationServiceTest {
 
     @Test
     void deleteStaleRulesShouldDeleteWhenClassIsStale() {
         PermissionColumnRuleRepository repository = Mockito.mock(PermissionColumnRuleRepository.class);
         ScanBaseline scanBaseline = Mockito.mock(ScanBaseline.class);
-        StaleRulesCommandService service = new StaleRulesCommandService(repository, scanBaseline);
+        StaleRulesApplicationService service = new StaleRulesApplicationService(repository, scanBaseline);
 
         PermissionColumnRuleEntity rule = new PermissionColumnRuleEntity();
         rule.setId(1L);
@@ -48,7 +48,7 @@ class StaleRulesCommandServiceTest {
     void deleteStaleRulesShouldRejectWhenClassIsValid() {
         PermissionColumnRuleRepository repository = Mockito.mock(PermissionColumnRuleRepository.class);
         ScanBaseline scanBaseline = Mockito.mock(ScanBaseline.class);
-        StaleRulesCommandService service = new StaleRulesCommandService(repository, scanBaseline);
+        StaleRulesApplicationService service = new StaleRulesApplicationService(repository, scanBaseline);
 
         AuthUser mockUser = new AuthUser();
         mockUser.setUserId(new UserId(1L));
@@ -69,7 +69,7 @@ class StaleRulesCommandServiceTest {
     void migrateStaleRulesShouldMigrateWhenOldIsStaleAndNewIsValid() {
         PermissionColumnRuleRepository repository = Mockito.mock(PermissionColumnRuleRepository.class);
         ScanBaseline scanBaseline = Mockito.mock(ScanBaseline.class);
-        StaleRulesCommandService service = new StaleRulesCommandService(repository, scanBaseline);
+        StaleRulesApplicationService service = new StaleRulesApplicationService(repository, scanBaseline);
 
         PermissionColumnRuleEntity oldRule = new PermissionColumnRuleEntity();
         oldRule.setId(1L);
@@ -100,7 +100,7 @@ class StaleRulesCommandServiceTest {
     void migrateStaleRulesShouldRejectWhenOldClassIsValid() {
         PermissionColumnRuleRepository repository = Mockito.mock(PermissionColumnRuleRepository.class);
         ScanBaseline scanBaseline = Mockito.mock(ScanBaseline.class);
-        StaleRulesCommandService service = new StaleRulesCommandService(repository, scanBaseline);
+        StaleRulesApplicationService service = new StaleRulesApplicationService(repository, scanBaseline);
 
         AuthUser mockUser = new AuthUser();
         mockUser.setUserId(new UserId(1L));
@@ -121,7 +121,7 @@ class StaleRulesCommandServiceTest {
     void migrateStaleRulesShouldRejectWhenNewClassIsStale() {
         PermissionColumnRuleRepository repository = Mockito.mock(PermissionColumnRuleRepository.class);
         ScanBaseline scanBaseline = Mockito.mock(ScanBaseline.class);
-        StaleRulesCommandService service = new StaleRulesCommandService(repository, scanBaseline);
+        StaleRulesApplicationService service = new StaleRulesApplicationService(repository, scanBaseline);
 
         AuthUser mockUser = new AuthUser();
         mockUser.setUserId(new UserId(1L));

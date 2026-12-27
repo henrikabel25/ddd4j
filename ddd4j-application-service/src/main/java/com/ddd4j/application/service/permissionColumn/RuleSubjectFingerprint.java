@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ddd4j.domain.permissionColumn.ColumnRuleAction;
 import com.ddd4j.domain.permissionColumn.PermissionColumnRuleBasicInfo;
+import com.ddd4j.domain.permissionColumn.PermissionColumnRuleDomain;
 import com.ddd4j.infrastructure.persistence.entity.PermissionColumnRuleEntity;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,6 +32,23 @@ public class RuleSubjectFingerprint {
     public String of(PermissionColumnRuleEntity row) {
         return PermissionColumnRuleBasicInfo.subjectKeyOf(readIds(row.getRoleIds()), readIds(row.getDeptIds()),
                 readIds(row.getDeptTreeIds()), readIds(row.getPostIds()), readIds(row.getUserIds()));
+    }
+
+    public String of(PermissionColumnRuleBasicInfo info) {
+        return info == null ? "" : info.subjectKey();
+    }
+
+    public String of(PermissionColumnRuleDomain domain) {
+        return domain == null ? "" : of(domain.getPermissionColumnRuleBasicInfo());
+    }
+
+    public List<PermissionColumnRuleDomain> groupDomains(List<PermissionColumnRuleDomain> rows,
+                                                         ColumnRuleAction action, String subjectKey) {
+        return rows.stream()
+                .filter(row -> row.getPermissionColumnRuleBasicInfo() != null)
+                .filter(row -> action.name().equals(row.getPermissionColumnRuleBasicInfo().action().name()))
+                .filter(row -> subjectKey.equals(of(row)))
+                .toList();
     }
 
     public List<PermissionColumnRuleEntity> groupRows(List<PermissionColumnRuleEntity> rows, ColumnRuleAction action,

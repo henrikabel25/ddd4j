@@ -90,12 +90,23 @@ public enum ErrorCode {
     POST_SORT_ORDER_NULL(1602, "error.post.sortOrder.null"),
     POST_STATUS_NULL(1603, "error.post.status.null"),
     POST_ID_NULL(1604, "error.post.id.null"),
+    POST_NOT_FOUND(1605, "error.post.notFound"),
+    POST_CODE_TOO_LONG(1606, "error.post.code.tooLong"),
+    POST_NAME_TOO_LONG(1607, "error.post.name.tooLong"),
 
     USER_POST_USER_ID_NULL(1700, "error.userPost.userId.null"),
     USER_POST_POST_ID_NULL(1701, "error.userPost.postId.null"),
 
+    REQUEST_ID_NULL(1900, "error.requestId.null"),
+    REQUEST_ID_DUPLICATE(1901, "error.requestId.duplicate"),
+
     EVENT_JSON_SERIALIZE_FAILED(1904, "error.event.json.serializeFailed"),
     EVENT_JSON_DESERIALIZE_FAILED(1905, "error.event.json.deserializeFailed"),
+    EVENT_APPLY_HANDLER_NOT_FOUND(1906, "error.event.applyHandler.notFound"),
+    EVENT_APPLY_FAILED(1907, "error.event.applyFailed"),
+    EVENT_TYPE_UNKNOWN(1908, "error.event.type.unknown"),
+    EVENT_EMPTY(1909, "error.event.empty"),
+    COMMAND_PROCESSOR_NOT_FOUND(1910, "error.command.processor.notFound"),
 
     PERMISSION_ROW_ROLE_ID_NULL(1950, "error.permissionRow.roleId.null"),
     PERMISSION_ROW_MENU_ID_NULL(1951, "error.permissionRow.menuId.null"),

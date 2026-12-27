@@ -3,8 +3,22 @@ package com.ddd4j.application.service.permissionColumn;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ddd4j.application.service.common.WriteLookupQuerySupport;
 import com.ddd4j.domain.auth.ReactiveSecurityUtils;
+import com.ddd4j.domain.datasource.DataSourceRoute;
 import com.ddd4j.domain.permissionColumn.ColumnRuleAction;
+import com.ddd4j.domain.permissionColumn.PermissionColumnRuleBasicInfo;
+import com.ddd4j.domain.permissionColumn.PermissionColumnRuleDomain;
+import com.ddd4j.domain.permissionColumn.PermissionColumnRuleDomainRepository;
+import com.ddd4j.domain.role.SysRoleDomain;
+import com.ddd4j.domain.role.SysRoleDomainRepository;
+import com.ddd4j.domain.user.SysUserDomain;
+import com.ddd4j.domain.user.SysUserDomainRepository;
+import com.ddd4j.domain.user.SysUserPostDomain;
+import com.ddd4j.domain.user.SysUserPostDomainRepository;
+import com.ddd4j.domain.user.SysUserRoleDomain;
+import com.ddd4j.domain.user.SysUserRoleDomainRepository;
+import com.ddd4j.domain.user.UserId;
 import com.ddd4j.domain.user.exception.UserNotFoundException;
 import com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper;
 import com.ddd4j.infrastructure.persistence.entity.PermissionColumnRuleEntity;
@@ -34,6 +48,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -73,6 +88,24 @@ public class ColumnScopeResolver {
     @Autowired(required = false)
     private MessageSource messageSource;
 
+    @Autowired(required = false)
+    private SysUserDomainRepository sysUserDomainRepository;
+
+    @Autowired(required = false)
+    private SysUserRoleDomainRepository sysUserRoleDomainRepository;
+
+    @Autowired(required = false)
+    private SysUserPostDomainRepository sysUserPostDomainRepository;
+
+    @Autowired(required = false)
+    private SysRoleDomainRepository sysRoleDomainRepository;
+
+    @Autowired(required = false)
+    private PermissionColumnRuleDomainRepository permissionColumnRuleDomainRepository;
+
+    @Autowired(required = false)
+    private WriteLookupQuerySupport writeLookupQuerySupport;
+
     public record UserSubjects(Long userId, String username, List<Long> roleIds, List<String> roleCodes,
                                Long deptId, List<Long> deptAncestorIds, List<Long> postIds, boolean admin) {
 
@@ -103,6 +136,12 @@ public class ColumnScopeResolver {
     }
 
     public Mono<UserSubjects> loadSubjects(Long userId) {
+        return Mono.deferContextual(context -> DataSourceRoute.isWrite(context)
+                ? loadSubjectsFromEvents(userId)
+                : loadSubjectsFromRead(userId));
+    }
+
+    private Mono<UserSubjects> loadSubjectsFromRead(Long userId) {
         Mono<SysUserEntity> userMono = r2dbcEntityTemplate.select(SysUserEntity.class)
                 .matching(Query.query(Criteria.where("id").is(userId).and("deleteStatus").is(false)))
                 .one()
@@ -135,6 +174,68 @@ public class ColumnScopeResolver {
                             deptAncestorChain(deptId, tuple.getT4()), tuple.getT3(),
                             roleCodes.contains(ADMIN_ROLE_CODE));
                 });
+    }
+
+    private Mono<UserSubjects> loadSubjectsFromEvents(Long userId) {
+        if (sysUserDomainRepository == null || sysUserRoleDomainRepository == null
+                || sysUserPostDomainRepository == null || sysRoleDomainRepository == null
+                || writeLookupQuerySupport == null) {
+            return Mono.error(new IllegalStateException("Column scope event repositories are unavailable"));
+        }
+        return sysUserDomainRepository.load(new UserId(userId))
+                .filter(user -> !Boolean.TRUE.equals(user.getDeleteStatus()))
+                .switchIfEmpty(Mono.error(new UserNotFoundException(userId)))
+                .flatMap(user -> Mono.zip(writeLookupQuerySupport.userRolesByUser(userId),
+                                writeLookupQuerySupport.userPostsByUser(userId))
+                        .flatMap(tuple -> {
+                            List<Long> linkedRoleIds = tuple.getT1().stream()
+                                    .filter(link -> !Boolean.TRUE.equals(link.getDeleteStatus()))
+                                    .filter(link -> link.getUserId() != null
+                                            && userId.equals(link.getUserId().value()))
+                                    .filter(link -> link.getRoleId() != null
+                                            && link.getRoleId().value() != null)
+                                    .map(link -> link.getRoleId().value())
+                                    .distinct()
+                                    .toList();
+                            return writeLookupQuerySupport.rolesByIds(linkedRoleIds)
+                                    .map(roleDomains -> {
+                                        Map<Long, SysRoleDomain> roleById = new LinkedHashMap<>();
+                                        for (SysRoleDomain role : roleDomains) {
+                                            if (!Boolean.TRUE.equals(role.getDeleteStatus())
+                                                    && role.getRoleId() != null
+                                                    && role.getRoleId().value() != null) {
+                                                roleById.put(role.getRoleId().value(), role);
+                                            }
+                                        }
+                                        List<SysRoleDomain> roles = linkedRoleIds.stream()
+                                                .map(roleById::get)
+                                                .filter(Objects::nonNull)
+                                                .toList();
+                                        List<Long> roleIds = roles.stream()
+                                                .map(role -> role.getRoleId().value())
+                                                .toList();
+                                        List<String> roleCodes = roles.stream()
+                                                .map(role -> role.getRoleBasicInfo() == null
+                                                        ? null : role.getRoleBasicInfo().roleCode())
+                                                .toList();
+                                        List<Long> postIds = tuple.getT2().stream()
+                                                .filter(link -> !Boolean.TRUE.equals(link.getDeleteStatus()))
+                                                .filter(link -> link.getUserPostInfo() != null
+                                                        && userId.equals(link.getUserPostInfo().userId()))
+                                                .map(SysUserPostDomain::getUserPostInfo)
+                                                .map(info -> info.postId())
+                                                .filter(java.util.Objects::nonNull)
+                                                .distinct()
+                                                .toList();
+                                        Long deptId = user.getDeptId();
+                                        List<Long> deptAncestors = deptId == null ? List.of() : List.of(deptId);
+                                        String username = user.getAccount() == null
+                                                || user.getAccount().getUsername() == null
+                                                ? null : user.getAccount().getUsername().value();
+                                        return new UserSubjects(userId, username, roleIds, roleCodes, deptId,
+                                                deptAncestors, postIds, roleCodes.contains(ADMIN_ROLE_CODE));
+                                    });
+                        }));
     }
 
     private static List<Long> deptAncestorChain(Long deptId, Map<Long, Long> parentByDeptId) {
@@ -265,15 +366,21 @@ public class ColumnScopeResolver {
 
     private Mono<Set<String>> excludedFields(UserSubjects subjects, String className, ColumnRuleAction action) {
         String key = CACHE_KEY_PREFIX + subjects.userId() + ":" + className + ":" + action.name();
-        return reactiveRedisCacheHelper.getOrLoad(key, ColumnScopeExclusions.class, CACHE_TTL,
-                        () -> loadExclusions(subjects, className, action).map(ColumnScopeExclusions::of))
-                .map(stored -> stored == null || stored.getExcludedFields() == null
-                        ? Set.<String>of()
-                        : new LinkedHashSet<>(stored.getExcludedFields()))
-                .switchIfEmpty(Mono.just(Set.of()));
+        return Mono.deferContextual(context -> {
+            boolean writePath = DataSourceRoute.isWrite(context);
+            return reactiveRedisCacheHelper.getOrLoad(key, ColumnScopeExclusions.class, CACHE_TTL,
+                            () -> (writePath ? loadExclusionsFromEvents(subjects, className, action)
+                                    : loadExclusionsFromRead(subjects, className, action))
+                                    .map(ColumnScopeExclusions::of))
+                    .map(stored -> stored == null || stored.getExcludedFields() == null
+                            ? Set.<String>of()
+                            : new LinkedHashSet<>(stored.getExcludedFields()))
+                    .switchIfEmpty(Mono.just(Set.of()));
+        });
     }
 
-    private Mono<List<String>> loadExclusions(UserSubjects subjects, String className, ColumnRuleAction action) {
+    private Mono<List<String>> loadExclusionsFromRead(UserSubjects subjects, String className,
+                                                      ColumnRuleAction action) {
         return permissionColumnRuleRepository.findByTargetClassAndDeleteStatus(className, false)
                 .filter(entity -> action.name().equalsIgnoreCase(
                         entity.getAction() == null ? "" : entity.getAction()))
@@ -284,6 +391,42 @@ public class ColumnScopeResolver {
                     return acc;
                 })
                 .map(set -> List.copyOf(set));
+    }
+
+    private Mono<List<String>> loadExclusionsFromEvents(UserSubjects subjects, String className,
+                                                        ColumnRuleAction action) {
+        if (permissionColumnRuleDomainRepository == null || writeLookupQuerySupport == null) {
+            return Mono.error(new IllegalStateException("Permission column event repository is unavailable"));
+        }
+        List<Long> deptIds = new ArrayList<>();
+        if (subjects.deptId() != null) {
+            deptIds.add(subjects.deptId());
+        }
+        for (Long ancestorId : subjects.deptAncestorIds()) {
+            if (ancestorId != null && !deptIds.contains(ancestorId)) {
+                deptIds.add(ancestorId);
+            }
+        }
+        return writeLookupQuerySupport.columnRulesByAnySubject(subjects.roleIds(), deptIds,
+                        subjects.postIds(), List.of(subjects.userId()))
+                .flatMapMany(Flux::fromIterable)
+                .filter(domain -> !Boolean.TRUE.equals(domain.getDeleteStatus()))
+                .map(PermissionColumnRuleDomain::getPermissionColumnRuleBasicInfo)
+                .filter(java.util.Objects::nonNull)
+                .filter(info -> className.equals(info.targetClass()))
+                .filter(info -> action.equals(info.action()))
+                .filter(info -> matches(parseRule(info, null), subjects))
+                .map(PermissionColumnRuleBasicInfo::excludedFieldNames)
+                .reduce(new LinkedHashSet<String>(), (acc, fields) -> {
+                    acc.addAll(fields);
+                    return acc;
+                })
+                .map(set -> List.copyOf(set));
+    }
+
+    private ParsedRule parseRule(PermissionColumnRuleBasicInfo info, Long menuId) {
+        return new ParsedRule(null, menuId, info.roleIds(), info.deptIds(), info.deptTreeIds(),
+                info.postIds(), info.userIds(), List.of());
     }
 
     private boolean matchesSubjects(ParsedRule rule, UserSubjects subjects) {

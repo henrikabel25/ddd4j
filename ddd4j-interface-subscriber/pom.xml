@@ -22,6 +22,10 @@
             <groupId>com.ddd4j</groupId>
             <artifactId>ddd4j-application-service</artifactId>
         </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis-reactive</artifactId>
+        </dependency>
     </dependencies>
 
 </project>

@@ -82,7 +82,7 @@ class PermissionRowScopeSaveTest {
 
     private final Map<Long, PermissionRowDomain> domainById = new HashMap<>();
 
-    private PermissionRowCommandService service;
+    private PermissionRowApplicationService service;
 
     @BeforeEach
     void wireMocks() {
@@ -122,7 +122,7 @@ class PermissionRowScopeSaveTest {
             return domain;
         });
 
-        service = new PermissionRowCommandService(domainRepository, factory,
+        service = new PermissionRowApplicationService(domainRepository, factory,
                 mock(DeletePermissionRowDomainService.class), mock(RestorePermissionRowDomainService.class),
                 wipeService, permissionRowRepository, permissionScopeRepository, sysMenuRepository,
                 sysRoleRepository, cacheHelper, ownerRoleChecker, scanBaseline, objectMapper);

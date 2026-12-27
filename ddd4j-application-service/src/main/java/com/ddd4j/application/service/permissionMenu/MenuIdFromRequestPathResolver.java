@@ -1,8 +1,13 @@
 package com.ddd4j.application.service.permissionMenu;
 
+import com.ddd4j.application.service.common.WriteLookupQuerySupport;
+import com.ddd4j.domain.datasource.DataSourceRoute;
+import com.ddd4j.domain.menu.SysMenuDomain;
+import com.ddd4j.domain.menu.SysMenuDomainRepository;
 import com.ddd4j.infrastructure.persistence.entity.SysMenuEntity;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
 import org.springframework.data.relational.core.query.Criteria;
 import org.springframework.data.relational.core.query.Query;
@@ -27,17 +32,66 @@ public class MenuIdFromRequestPathResolver {
 
     private final R2dbcEntityTemplate r2dbcEntityTemplate;
 
+    @Autowired(required = false)
+    private SysMenuDomainRepository sysMenuDomainRepository;
+
+    @Autowired(required = false)
+    private WriteLookupQuerySupport writeLookupQuerySupport;
+
     public Mono<Long> resolve(String requestPath) {
         String api = normalize(requestPath);
         if (api == null) {
             return Mono.empty();
         }
+        return Mono.deferContextual(context -> DataSourceRoute.isWrite(context)
+                ? resolveFromEvents(api)
+                : resolveFromRead(api));
+    }
+
+    private Mono<Long> resolveFromRead(String api) {
         return loadButtons(api)
                 .collectList()
                 .flatMap(buttons -> {
                     Long pageId = onlyParentId(api, buttons);
                     return pageId == null ? Mono.empty() : requireLivePage(pageId);
                 });
+    }
+
+    private Mono<Long> resolveFromEvents(String api) {
+        if (sysMenuDomainRepository == null || writeLookupQuerySupport == null) {
+            return Mono.error(new IllegalStateException("System menu event repository is unavailable"));
+        }
+        return writeLookupQuerySupport.menusByApi(api)
+                .flatMap(domains -> {
+                    List<SysMenuEntity> buttons = domains.stream()
+                            .filter(domain -> !Boolean.TRUE.equals(domain.getDeleteStatus()))
+                            .filter(domain -> domain.getMenuExtendInfo() != null
+                                    && Integer.valueOf(MENU_TYPE_BUTTON).equals(domain.getMenuExtendInfo().menuType()))
+                            .filter(domain -> domain.getButton() != null
+                                    && api.equals(domain.getButton().api()))
+                            .map(MenuIdFromRequestPathResolver::toMenuEntity)
+                            .toList();
+                    Long pageId = onlyParentId(api, buttons);
+                    if (pageId == null) {
+                        return Mono.empty();
+                    }
+                    return writeLookupQuerySupport.loadMenu(pageId)
+                            .filter(page -> !Boolean.TRUE.equals(page.getDeleteStatus()))
+                            .filter(page -> page.getMenuId() != null && pageId.equals(page.getMenuId().value()))
+                            .filter(page -> page.getMenuExtendInfo() != null
+                                    && Integer.valueOf(MENU_TYPE_PAGE).equals(page.getMenuExtendInfo().menuType()))
+                            .map(page -> pageId);
+                });
+    }
+
+    private static SysMenuEntity toMenuEntity(SysMenuDomain domain) {
+        SysMenuEntity entity = new SysMenuEntity();
+        entity.setId(domain.getMenuId() == null ? null : domain.getMenuId().value());
+        entity.setParentId(domain.getParentId() == null ? null : domain.getParentId().value());
+        entity.setApi(domain.getButton() == null ? null : domain.getButton().api());
+        entity.setMenuType(domain.getMenuExtendInfo() == null ? null : domain.getMenuExtendInfo().menuType());
+        entity.setDeleteStatus(domain.getDeleteStatus());
+        return entity;
     }
 
     public static String normalize(String requestPath) {

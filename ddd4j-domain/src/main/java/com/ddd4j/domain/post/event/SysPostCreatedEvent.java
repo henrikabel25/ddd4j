@@ -6,7 +6,9 @@ import lombok.EqualsAndHashCode;
 
 @EqualsAndHashCode(callSuper = true)
 @Data
-public class SysPostCreated extends DomainEvent {
+public class SysPostCreatedEvent extends DomainEvent {
+
+    private Long requestId;
 
     private String postCode;
 

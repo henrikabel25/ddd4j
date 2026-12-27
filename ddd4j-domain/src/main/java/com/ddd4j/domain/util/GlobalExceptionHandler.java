@@ -2,6 +2,7 @@ package com.ddd4j.domain.util;
 
 import com.ddd4j.domain.DomainException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.MessageSource;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -18,6 +19,7 @@ import java.util.stream.Collectors;
 @RestControllerAdvice
 @Order(-1)
 @RequiredArgsConstructor
+@Slf4j
 public class GlobalExceptionHandler {
 
     private final MessageSource messageSource;
@@ -60,6 +62,7 @@ public class GlobalExceptionHandler {
         if (e instanceof BadCredentialsException) {
             return Mono.just(ApiResponse.error(302, e.getMessage()));
         }
+        log.error("Internal Server Error: {}", e);
         return Mono.just(ApiResponse.error("Internal Server Error: " + e.getMessage()));
     }
 }

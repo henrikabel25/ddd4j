@@ -62,8 +62,9 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder();
     }
 
-    @Bean
-    public AuthenticationWebFilter jwtAuthenticationWebFilter() {
+    // Must not be a @Bean: WebFilter beans are also auto-registered outside the security chain,
+    // which would run JWT authentication a second time under the command route context.
+    private AuthenticationWebFilter jwtAuthenticationWebFilter() {
         AuthenticationWebFilter filter = new AuthenticationWebFilter(jwtAuthenticationManager) {
             @Override
             protected Mono<Void> onAuthenticationSuccess(Authentication authentication,

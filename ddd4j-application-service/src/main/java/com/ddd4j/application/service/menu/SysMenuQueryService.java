@@ -1,5 +1,6 @@
 package com.ddd4j.application.service.menu;
 
+import com.ddd4j.application.service.common.WriteLookupQuerySupport;
 import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -9,6 +10,9 @@ import com.ddd4j.application.service.menu.dto.SysMenuView;
 import com.ddd4j.application.service.menu.dto.SysMenuViewMapStruct;
 import com.ddd4j.application.service.role.SysRoleQueryService;
 import com.ddd4j.domain.auth.ReactiveSecurityUtils;
+import com.ddd4j.domain.datasource.DataSourceRoute;
+import com.ddd4j.domain.menu.SysMenuDomain;
+import com.ddd4j.domain.menu.SysMenuDomainRepository;
 import com.ddd4j.domain.util.PageResponse;
 import com.ddd4j.domain.util.ReactiveTreeUtils;
 import com.ddd4j.infrastructure.cache.keys.CacheKeys;
@@ -16,6 +20,7 @@ import com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper;
 import com.ddd4j.infrastructure.persistence.entity.SysMenuEntity;
 import com.ddd4j.infrastructure.persistence.r2dbc.SysMenuRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
 import org.springframework.data.relational.core.query.Criteria;
@@ -53,6 +58,12 @@ public class SysMenuQueryService {
 
     private final RowScopeResolver rowScopeResolver;
 
+    @Autowired(required = false)
+    private SysMenuDomainRepository sysMenuDomainRepository;
+
+    @Autowired(required = false)
+    private WriteLookupQuerySupport writeLookupQuerySupport;
+
 
     /* ==========================================================
      * Flat / paginated listing (no tree building)
@@ -82,9 +93,57 @@ public class SysMenuQueryService {
     }
 
     public Mono<SysMenuView> queryByApi(String api) {
+        return Mono.deferContextual(context -> DataSourceRoute.isWrite(context)
+                ? queryByApiFromEvents(api)
+                : queryByApiFromRead(api));
+    }
+
+    private Mono<SysMenuView> queryByApiFromRead(String api) {
         Criteria criteria = Criteria.where(SysMenuQuery.Fields.api).is(api);
         Query qry = Query.query(criteria);
         return r2dbcEntityTemplate.selectOne(qry, SysMenuEntity.class).map(sysMenuViewMapStruct::toView);
+    }
+
+    private Mono<SysMenuView> queryByApiFromEvents(String api) {
+        if (sysMenuDomainRepository == null || writeLookupQuerySupport == null) {
+            return Mono.error(new IllegalStateException("System menu event repository is unavailable"));
+        }
+        return writeLookupQuerySupport.menusByApi(api)
+                .flatMapMany(Flux::fromIterable)
+                .filter(domain -> !Boolean.TRUE.equals(domain.getDeleteStatus()))
+                .filter(domain -> domain.getMenuExtendInfo() != null
+                        && Integer.valueOf(3).equals(domain.getMenuExtendInfo().menuType()))
+                .filter(domain -> domain.getButton() != null && api != null
+                        && api.equals(domain.getButton().api()))
+                .next()
+                .map(SysMenuQueryService::toAuthView);
+    }
+
+    private static SysMenuView toAuthView(SysMenuDomain domain) {
+        SysMenuView view = new SysMenuView();
+        view.setId(domain.getMenuId() == null ? null : domain.getMenuId().value());
+        view.setParentId(domain.getParentId() == null ? null : domain.getParentId().value());
+        view.setName(domain.getName());
+        if (domain.getCatalog() != null) {
+            view.setRedirect(domain.getCatalog().menuRedirect());
+        }
+        if (domain.getMenu() != null) {
+            view.setPath(domain.getMenu().menuPath());
+            view.setComponent(domain.getMenu().component());
+            view.setEmbedded(domain.getMenu().embedded());
+        }
+        if (domain.getButton() != null) {
+            view.setPermission(domain.getButton().permission());
+            view.setApi(domain.getButton().api());
+        }
+        if (domain.getMenuExtendInfo() != null) {
+            view.setMenuType(domain.getMenuExtendInfo().menuType());
+            view.setVisible(domain.getMenuExtendInfo().visible());
+            view.setMenuStatus(domain.getMenuExtendInfo().menuStatus());
+        }
+        view.setDeptId(domain.getDeptId());
+        view.setDeleteStatus(domain.getDeleteStatus());
+        return view;
     }
 
     /* ==========================================================

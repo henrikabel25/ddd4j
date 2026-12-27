@@ -1,5 +1,7 @@
 package com.ddd4j.infrastructure.persistence.entity.event;
 
+import com.ddd4j.domain.util.IdGenerate;
+import com.ddd4j.infrastructure.persistence.utils.EventEntity;
 import lombok.Data;
 import org.springframework.data.annotation.*;
 import org.springframework.data.relational.core.mapping.Table;
@@ -8,8 +10,10 @@ import java.time.LocalDateTime;
 
 @Data
 @Table("event_sys_post")
-public class EventSysPost {
+public class EventSysPostEntity implements EventEntity {
 
+    @Id
+    @IdGenerate
     private Long eventId;
 
     private Long entityId;
@@ -19,6 +23,8 @@ public class EventSysPost {
     private LocalDateTime eventTime;
 
     private String eventType;
+
+    private Long sequenceNo;
 
     private Boolean deleteStatus;
 
