@@ -2,6 +2,7 @@ package com.ddd4j.application.service.role;
 
 import com.ddd4j.application.service.common.WriteLookupQuerySupport;
 import com.ddd4j.domain.datasource.DataSourceRoute;
+import com.ddd4j.domain.role.RoleId;
 import com.ddd4j.domain.role.SysRoleDomain;
 import com.ddd4j.domain.role.SysRoleDomainRepository;
 import com.ddd4j.domain.role.exception.LastOwnerProtectionException;
@@ -9,6 +10,7 @@ import com.ddd4j.domain.user.SysUserDomain;
 import com.ddd4j.domain.user.SysUserDomainRepository;
 import com.ddd4j.domain.user.SysUserRoleDomain;
 import com.ddd4j.domain.user.SysUserRoleDomainRepository;
+import com.ddd4j.domain.user.UserRoleId;
 import com.ddd4j.infrastructure.persistence.entity.SysRoleEntity;
 import com.ddd4j.infrastructure.persistence.entity.SysUserRoleEntity;
 import com.ddd4j.infrastructure.persistence.r2dbc.SysRoleRepository;
@@ -206,8 +208,12 @@ public class OwnerRoleGuard {
         }
         return writeLookupQuerySupport.lockOwnerGuard()
                 .then(lockGuardTargets(plan))
-                .then(Mono.defer(() -> writeLookupQuerySupport.ownerRoles()
-                        .flatMap(ownerRoles -> {
+                .then(Mono.defer(() -> {
+                    Mono<java.util.List<SysRoleDomain>> ownerRolesMono = writeLookupQuerySupport.ownerRoles();
+                    if (ownerRolesMono == null) {
+                        ownerRolesMono = Mono.just(java.util.List.of());
+                    }
+                    return ownerRolesMono.defaultIfEmpty(java.util.List.of()).flatMap(ownerRoles -> {
                             Set<Long> ownerRoleIds = ownerRoles.stream()
                                     .filter(Objects::nonNull)
                                     .filter(role -> !Boolean.TRUE.equals(role.getDeleteStatus()))
@@ -221,7 +227,12 @@ public class OwnerRoleGuard {
                             if (ownerRoleIds.isEmpty()) {
                                 return Mono.<Void>empty();
                             }
-                            return writeLookupQuerySupport.userRolesByRoles(ownerRoleIds)
+                            Mono<java.util.List<SysUserRoleDomain>> ownerLinksMono =
+                                    writeLookupQuerySupport.userRolesByRoles(ownerRoleIds);
+                            if (ownerLinksMono == null) {
+                                ownerLinksMono = Mono.just(java.util.List.of());
+                            }
+                            return ownerLinksMono.defaultIfEmpty(java.util.List.of())
                                     .flatMap(links -> {
                                         List<OwnerLink> currentLinks = links.stream()
                                                 .filter(Objects::nonNull)
@@ -240,20 +251,77 @@ public class OwnerRoleGuard {
                                         return evaluatePlan(plan, ownerRoleIds, currentLinks,
                                                 this::loadEventUserStates);
                                     });
-                        })));
+                        });
+                }));
     }
 
     private Mono<Void> lockGuardTargets(GuardPlan plan) {
+        List<Mono<SysRoleDomain>> roleLoads = plan.removedRoleIds().stream()
+                .filter(Objects::nonNull)
+                .sorted()
+                .map(id -> {
+                    Mono<SysRoleDomain> loaded = sysRoleDomainRepository.load(new RoleId(id));
+                    return loaded == null ? Mono.<SysRoleDomain>empty() : loaded;
+                })
+                .toList();
+        List<Mono<SysUserRoleDomain>> linkLoads = plan.removedLinkIds().stream()
+                .filter(Objects::nonNull)
+                .sorted()
+                .map(id -> {
+                    Mono<SysUserRoleDomain> loaded = sysUserRoleDomainRepository.load(new UserRoleId(id));
+                    return loaded == null ? Mono.<SysUserRoleDomain>empty() : loaded;
+                })
+                .toList();
+        return Flux.concat(roleLoads).collectList()
+                .flatMap(roles -> Flux.concat(linkLoads).collectList()
+                        .map(links -> buildGuardLockTargets(plan, roles, links)))
+                .flatMap(this::lockOrderedTargets);
+    }
+
+    private List<LockTarget> buildGuardLockTargets(GuardPlan plan, List<SysRoleDomain> roles,
+                                                    List<SysUserRoleDomain> links) {
         List<LockTarget> targets = new ArrayList<>();
-        plan.removedRoleIds().forEach(id -> targets.add(LockTarget.marker(TYPE_SYS_ROLE, id)));
-        plan.invalidatedUserIds().forEach(id -> targets.add(LockTarget.marker(TYPE_SYS_USER, id)));
-        plan.removedLinkIds().forEach(id -> targets.add(LockTarget.marker(TYPE_SYS_USER_ROLE, id)));
-        plan.replacedUserRoleIds().keySet().forEach(id -> targets.add(LockTarget.marker(TYPE_SYS_USER, id)));
-        if (targets.isEmpty()) {
+        plan.removedRoleIds().forEach(id -> addMarker(targets, TYPE_SYS_ROLE, id));
+        targets.add(LockTarget.query(TYPE_SYS_ROLE, "ROLE_OWNER", "1"));
+        roles.stream()
+                .filter(Objects::nonNull)
+                .filter(role -> role.getRoleBasicInfo() != null)
+                .map(role -> role.getRoleBasicInfo().roleCode())
+                .filter(Objects::nonNull)
+                .forEach(code -> addQuery(targets, TYPE_SYS_ROLE, "ROLE_CODE", code));
+        plan.invalidatedUserIds().forEach(id -> addMarker(targets, TYPE_SYS_USER, id));
+        plan.replacedUserRoleIds().keySet().forEach(id -> addMarker(targets, TYPE_SYS_USER, id));
+        plan.removedLinkIds().forEach(id -> addMarker(targets, TYPE_SYS_USER_ROLE, id));
+        plan.removedRoleIds().forEach(id -> addQuery(targets, TYPE_SYS_USER_ROLE, "ROLE", id));
+        links.stream()
+                .filter(Objects::nonNull)
+                .forEach(link -> {
+                    if (link.getRoleId() != null) {
+                        addQuery(targets, TYPE_SYS_USER_ROLE, "ROLE", link.getRoleId().value());
+                    }
+                    if (link.getUserId() != null) {
+                        addQuery(targets, TYPE_SYS_USER_ROLE, "USER", link.getUserId().value());
+                    }
+                });
+        plan.replacedUserRoleIds().forEach((userId, desiredRoleIds) -> {
+            addQuery(targets, TYPE_SYS_USER_ROLE, "USER", userId);
+            if (desiredRoleIds != null) {
+                desiredRoleIds.forEach(roleId -> addQuery(targets, TYPE_SYS_USER_ROLE, "ROLE", roleId));
+            }
+        });
+        plan.invalidatedUserIds().forEach(id -> addQuery(targets, TYPE_SYS_USER_ROLE, "USER", id));
+        return targets;
+    }
+
+    private Mono<Void> lockOrderedTargets(List<LockTarget> targets) {
+        if (targets == null || targets.isEmpty()) {
             return Mono.empty();
         }
         List<LockTarget> sorted = targets.stream()
-                .filter(target -> target.entityId() != null && target.entityId() > 0)
+                .filter(target -> target != null && target.entityType() != null
+                        && target.lookupType() != null && target.lookupKey() != null
+                        && target.entityId() != null)
+                .filter(target -> !"ENTITY".equals(target.lookupType()) || target.entityId() > 0)
                 .distinct()
                 .sorted(Comparator.comparing(LockTarget::entityType)
                         .thenComparing(LockTarget::lookupType)
@@ -261,9 +329,26 @@ public class OwnerRoleGuard {
                         .thenComparing(LockTarget::entityId))
                 .toList();
         return Flux.fromIterable(sorted)
-                .concatMap(target -> writeLookupQuerySupport.lockEntityMarker(
-                        target.entityType(), target.entityId()))
+                .concatMap(target -> {
+                    Mono<Void> lock = "ENTITY".equals(target.lookupType())
+                            ? writeLookupQuerySupport.lockEntityMarker(target.entityType(), target.entityId())
+                            : writeLookupQuerySupport.lockQueryKey(target.entityType(), target.lookupType(),
+                            target.lookupKey());
+                    return lock == null ? Mono.empty() : lock;
+                })
                 .then();
+    }
+
+    private static void addMarker(List<LockTarget> targets, String entityType, Long entityId) {
+        if (entityId != null && entityId > 0) {
+            targets.add(LockTarget.marker(entityType, entityId));
+        }
+    }
+
+    private static void addQuery(List<LockTarget> targets, String entityType, String lookupType, Object lookupKey) {
+        if (lookupKey != null && !String.valueOf(lookupKey).isBlank()) {
+            targets.add(LockTarget.query(entityType, lookupType, lookupKey));
+        }
     }
 
     private Mono<Void> evaluatePlan(GuardPlan plan, Set<Long> ownerRoleIds, List<OwnerLink> currentLinks,
@@ -344,7 +429,11 @@ public class OwnerRoleGuard {
         if (userIds == null || userIds.isEmpty()) {
             return Mono.just(Map.of());
         }
-        return writeLookupQuerySupport.usersByIds(userIds)
+        Mono<java.util.List<SysUserDomain>> usersMono = writeLookupQuerySupport.usersByIds(userIds);
+        if (usersMono == null) {
+            usersMono = Mono.just(java.util.List.of());
+        }
+        return usersMono.defaultIfEmpty(java.util.List.of())
                 .map(users -> {
                     Map<Long, UserState> states = new HashMap<>();
                     for (SysUserDomain user : users) {
@@ -406,6 +495,10 @@ public class OwnerRoleGuard {
     }
 
     private record LockTarget(String entityType, String lookupType, String lookupKey, Long entityId) {
+        static LockTarget query(String entityType, String lookupType, Object lookupKey) {
+            return new LockTarget(entityType, lookupType, String.valueOf(lookupKey), 0L);
+        }
+
         static LockTarget marker(String entityType, Long entityId) {
             return new LockTarget(entityType, "ENTITY", "1", entityId);
         }

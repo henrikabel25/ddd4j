@@ -54,6 +54,8 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.ReactiveTransactionManager;
 import org.springframework.transaction.reactive.TransactionalOperator;
+import org.springframework.transaction.reactive.TransactionSynchronization;
+import org.springframework.transaction.reactive.TransactionSynchronizationManager;
 import org.springframework.util.CollectionUtils;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -211,7 +213,22 @@ public class PermissionRowApplicationService {
     }
 
     private Mono<Void> invalidateAfterCommit() {
-        return Mono.defer(this::invalidateGrantCaches);
+        return TransactionSynchronizationManager.forCurrentTransaction()
+                .map(manager -> {
+                    if (manager.isSynchronizationActive()) {
+                        manager.registerSynchronization(new TransactionSynchronization() {
+                            @Override
+                            public Mono<Void> afterCommit() {
+                                return invalidateGrantCaches().onErrorResume(e -> Mono.empty());
+                            }
+                        });
+                        return true;
+                    }
+                    return false;
+                })
+                .onErrorResume(e -> Mono.just(false))
+                .defaultIfEmpty(false)
+                .flatMap(registered -> registered ? Mono.empty() : invalidateGrantCaches());
     }
 
     public Mono<Long> create(PermissionRowCommand command) {
