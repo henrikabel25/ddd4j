@@ -1,7 +1,7 @@
 package com.ddd4j.application.service.gen;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 import com.ddd4j.application.service.gen.dto.ProjectTreeView;
 import com.ddd4j.domain.auth.ReactiveSecurityUtils;
 import com.ddd4j.domain.gen.GenDownloadDomainService;
@@ -32,7 +32,7 @@ public class GenDownloadDomainServiceImpl implements GenDownloadDomainService {
 
     private final ReactiveRedisCacheHelper cacheHelper;
 
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
     @Override
     public Mono<ResponseEntity<Resource>> download() {

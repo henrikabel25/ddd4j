@@ -1,19 +1,19 @@
 package com.ddd4j.application.service.permissionColumn;
 
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.databind.BeanDescription;
-import com.fasterxml.jackson.databind.JsonSerializer;
-import com.fasterxml.jackson.databind.SerializationConfig;
-import com.fasterxml.jackson.databind.SerializerProvider;
-import com.fasterxml.jackson.databind.module.SimpleModule;
-import com.fasterxml.jackson.databind.ser.BeanPropertyWriter;
-import com.fasterxml.jackson.databind.ser.BeanSerializerModifier;
 import lombok.RequiredArgsConstructor;
-import org.springframework.boot.autoconfigure.jackson.Jackson2ObjectMapperBuilderCustomizer;
+import org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.databind.BeanDescription;
+import tools.jackson.databind.SerializationConfig;
+import tools.jackson.databind.SerializationContext;
+import tools.jackson.databind.ValueSerializer;
+import tools.jackson.databind.module.SimpleModule;
+import tools.jackson.databind.ser.BeanPropertyWriter;
+import tools.jackson.databind.ser.ValueSerializerModifier;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -25,19 +25,19 @@ public class ColumnScopeJacksonSupport {
     private final ScanBaseline scanBaseline;
 
     @Bean
-    public Jackson2ObjectMapperBuilderCustomizer columnScopeJacksonCustomizer() {
+    public JsonMapperBuilderCustomizer columnScopeJacksonCustomizer() {
         return builder -> {
             SimpleModule module = new SimpleModule("column-scope");
             module.addSerializer(ColumnScopedPageResponse.class, new ScopedPageResponseSerializer(scanBaseline));
             module.setSerializerModifier(new HiddenFieldSerializerModifier());
-            builder.modulesToInstall(module);
+            builder.addModule(module);
         };
     }
 
-    static final class HiddenFieldSerializerModifier extends BeanSerializerModifier {
+    static final class HiddenFieldSerializerModifier extends ValueSerializerModifier {
 
         @Override
-        public List<BeanPropertyWriter> changeProperties(SerializationConfig config, BeanDescription beanDesc,
+        public List<BeanPropertyWriter> changeProperties(SerializationConfig config, BeanDescription.Supplier beanDesc,
                                                         List<BeanPropertyWriter> beanProperties) {
             List<BeanPropertyWriter> scoped = new ArrayList<>(beanProperties.size());
             for (BeanPropertyWriter writer : beanProperties) {
@@ -57,16 +57,16 @@ public class ColumnScopeJacksonSupport {
         }
 
         @Override
-        public void serializeAsField(Object bean, JsonGenerator gen, SerializerProvider prov) throws Exception {
-            if (prov.getAttribute(ColumnScope.JACKSON_ATTRIBUTE) instanceof ColumnScope scope
+        public void serializeAsProperty(Object bean, JsonGenerator gen, SerializationContext ctxt) throws Exception {
+            if (ctxt.getAttribute(ColumnScope.JACKSON_ATTRIBUTE) instanceof ColumnScope scope
                     && scope.isHidden(bean.getClass(), fieldName)) {
                 return;
             }
-            super.serializeAsField(bean, gen, prov);
+            super.serializeAsProperty(bean, gen, ctxt);
         }
     }
 
-    static final class ScopedPageResponseSerializer extends JsonSerializer<ColumnScopedPageResponse> {
+    static final class ScopedPageResponseSerializer extends ValueSerializer<ColumnScopedPageResponse> {
 
         private final ScanBaseline scanBaseline;
 
@@ -75,21 +75,21 @@ public class ColumnScopeJacksonSupport {
         }
 
         @Override
-        public void serialize(ColumnScopedPageResponse page, JsonGenerator gen, SerializerProvider prov)
-                throws IOException {
+        public void serialize(ColumnScopedPageResponse page, JsonGenerator gen, SerializationContext ctxt)
+                throws JacksonException {
             gen.writeStartObject();
-            gen.writeFieldName("items");
-            prov.defaultSerializeValue(page.getItems(), gen);
-            gen.writeNumberField("total", page.getTotal());
-            gen.writeNumberField("pageNum", page.getPageNum());
-            gen.writeNumberField("pageSize", page.getPageSize());
-            ColumnScope scope = prov.getAttribute(ColumnScope.JACKSON_ATTRIBUTE) instanceof ColumnScope resolved
+            gen.writeName("items");
+            ctxt.writeValue(gen, page.getItems());
+            gen.writeNumberProperty("total", page.getTotal());
+            gen.writeNumberProperty("pageNum", page.getPageNum());
+            gen.writeNumberProperty("pageSize", page.getPageSize());
+            ColumnScope scope = ctxt.getAttribute(ColumnScope.JACKSON_ATTRIBUTE) instanceof ColumnScope resolved
                     ? resolved
                     : ColumnScope.none();
             String className = classNameOf(page, scope);
             Set<String> hidden = className == null ? Set.of() : scope.hiddenFields(className);
-            gen.writeBooleanField("all", hidden.isEmpty());
-            gen.writeArrayFieldStart("visibleFields");
+            gen.writeBooleanProperty("all", hidden.isEmpty());
+            gen.writeArrayPropertyStart("visibleFields");
             for (String field : visibleFields(className, hidden)) {
                 gen.writeString(field);
             }

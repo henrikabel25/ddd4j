@@ -23,9 +23,9 @@ import com.ddd4j.domain.permissionColumn.exception.PermissionColumnVersionConfli
 import com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper;
 import com.ddd4j.infrastructure.persistence.entity.PermissionColumnRuleEntity;
 import com.ddd4j.infrastructure.persistence.r2dbc.PermissionColumnRuleRepository;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.MessageSource;
@@ -74,7 +74,7 @@ public class PermissionColumnRuleCommandService {
 
     private final ColumnConsoleScopeGuard consoleScopeGuard;
 
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
     private final MessageSource messageSource;
 
@@ -305,7 +305,7 @@ public class PermissionColumnRuleCommandService {
         }
         try {
             return objectMapper.readValue(json, STRING_LIST);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new RuntimeException("Failed to read permission column excluded fields", ex);
         }
     }

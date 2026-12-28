@@ -2,13 +2,12 @@ package com.ddd4j.application.service.permissionColumn;
 
 import com.ddd4j.application.service.menu.dto.SysMenuView;
 import com.ddd4j.application.service.user.dto.SysUserView;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,7 +26,7 @@ class ColumnScopeJacksonSerializeTest {
     private static final String META_CLASS = SysMenuView.Meta.class.getName();
 
     private ScanBaseline scanBaseline;
-    private ObjectMapper mapper;
+    private JsonMapper mapper;
 
     @BeforeEach
     void setUp() {
@@ -43,7 +42,7 @@ class ColumnScopeJacksonSerializeTest {
             return Optional.empty();
         });
         ColumnScopeJacksonSupport support = new ColumnScopeJacksonSupport(scanBaseline);
-        Jackson2ObjectMapperBuilder builder = new Jackson2ObjectMapperBuilder();
+        JsonMapper.Builder builder = JsonMapper.builder();
         support.columnScopeJacksonCustomizer().customize(builder);
         mapper = builder.build();
     }
@@ -148,13 +147,13 @@ class ColumnScopeJacksonSerializeTest {
         JsonNode node = mapper.readTree(json);
 
         List<String> keys = new ArrayList<>();
-        node.fieldNames().forEachRemaining(keys::add);
+        node.propertyNames().forEach(keys::add);
         assertEquals(List.of("items", "total", "pageNum", "pageSize", "all", "visibleFields"), keys);
         assertFalse(json.contains("\"fieldLabels\""), "fieldLabels 已摘除");
         assertFalse(json.contains("\"path\""), "信封内 items 同样剔字段：" + json);
         assertFalse(node.get("all").asBoolean(), "有屏蔽就不能报 all=true：" + node.get("all"));
         List<String> visible = new ArrayList<>();
-        node.get("visibleFields").forEach(v -> visible.add(v.asText()));
+        node.get("visibleFields").forEach(v -> visible.add(v.asString()));
         assertFalse(visible.contains("path"), "visibleFields 该剔 path：" + visible);
         assertTrue(visible.containsAll(List.of("component", "id", "deleteStatus")),
                 "未叉字段与结构字段该留下：" + visible);
@@ -171,7 +170,7 @@ class ColumnScopeJacksonSerializeTest {
 
         assertFalse(node.get("all").asBoolean(), "有屏蔽就不能报 all=true");
         List<String> visible = new ArrayList<>();
-        node.get("visibleFields").forEach(v -> visible.add(v.asText()));
+        node.get("visibleFields").forEach(v -> visible.add(v.asString()));
         assertFalse(visible.contains("path"), "visibleFields 该剔 path：" + visible);
         assertTrue(visible.contains("component"), "visibleFields 该留未叉字段：" + visible);
     }

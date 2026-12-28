@@ -1,12 +1,12 @@
 package com.ddd4j.spikes.columnscope;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.module.SimpleModule;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.module.SimpleModule;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.reactive.WebFluxTest;
+import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -34,8 +34,9 @@ class ColumnScopeSpikeWriterRouteTest {
     @Configuration(proxyBeanMethods = false)
     static class WriterRouteConfiguration implements WebFluxConfigurer {
 
-        static final ObjectMapper SPIKE_MAPPER = new ObjectMapper()
-                .registerModule(new SimpleModule().setSerializerModifier(new ColumnScopeSpikeModifier()));
+        static final JsonMapper SPIKE_MAPPER = JsonMapper.builder()
+                .addModule(new SimpleModule().setSerializerModifier(new ColumnScopeSpikeModifier()))
+                .build();
 
         @Bean
         ColumnScopeSpikeFilter columnScopeSpikeFilter() {
@@ -51,7 +52,7 @@ class ColumnScopeSpikeWriterRouteTest {
 
         @Override
         public void configureHttpMessageCodecs(ServerCodecConfigurer configurer) {
-            configurer.customCodecs().writer(new ColumnScopeSpikeWriter(new ColumnScopeSpikeEncoder(SPIKE_MAPPER)));
+            configurer.customCodecs().register(new ColumnScopeSpikeWriter(new ColumnScopeSpikeEncoder(SPIKE_MAPPER)));
         }
     }
 

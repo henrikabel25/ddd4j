@@ -1,8 +1,8 @@
 package com.ddd4j.infrastructure.persistence;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 import com.ddd4j.domain.permissionColumn.PermissionColumnRuleBasicInfo;
 import com.ddd4j.domain.permissionColumn.PermissionColumnRuleDomain;
 import com.ddd4j.domain.permissionColumn.PermissionColumnRuleDomainRepository;
@@ -30,7 +30,7 @@ public class PermissionColumnRuleDomainRepositoryImpl implements PermissionColum
 
     private final PermissionColumnRuleRepository repository;
 
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
     @Override
     public Mono<PermissionColumnRuleDomain> load(PermissionColumnRuleId permissionColumnRuleId) {
@@ -91,7 +91,7 @@ public class PermissionColumnRuleDomainRepositoryImpl implements PermissionColum
         }
         try {
             return objectMapper.readValue(json, LONG_LIST);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new RuntimeException("Failed to read permission column rule subjects", ex);
         }
     }
@@ -102,7 +102,7 @@ public class PermissionColumnRuleDomainRepositoryImpl implements PermissionColum
         }
         try {
             return objectMapper.writeValueAsString(ids);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new RuntimeException("Failed to write permission column rule subjects", ex);
         }
     }
@@ -113,7 +113,7 @@ public class PermissionColumnRuleDomainRepositoryImpl implements PermissionColum
         }
         try {
             return objectMapper.readValue(json, STRING_LIST);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new RuntimeException("Failed to read permission column excluded fields", ex);
         }
     }
@@ -121,7 +121,7 @@ public class PermissionColumnRuleDomainRepositoryImpl implements PermissionColum
     private String writeExcludedFields(List<String> excludedFields) {
         try {
             return objectMapper.writeValueAsString(excludedFields == null ? List.of() : excludedFields);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new RuntimeException("Failed to write permission column excluded fields", ex);
         }
     }

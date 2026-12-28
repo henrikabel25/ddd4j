@@ -1,12 +1,12 @@
 package com.ddd4j.spikes.columnscope;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.module.SimpleModule;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.module.SimpleModule;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.reactive.WebFluxTest;
+import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -39,8 +39,9 @@ class ColumnScopeSpikeTest {
     @Configuration(proxyBeanMethods = false)
     static class SpikeHttpConfiguration implements WebFluxConfigurer {
 
-        static final ObjectMapper SPIKE_MAPPER = new ObjectMapper()
-                .registerModule(new SimpleModule().setSerializerModifier(new ColumnScopeSpikeModifier()));
+        static final JsonMapper SPIKE_MAPPER = JsonMapper.builder()
+                .addModule(new SimpleModule().setSerializerModifier(new ColumnScopeSpikeModifier()))
+                .build();
 
         @Bean
         ColumnScopeSpikeFilter columnScopeSpikeFilter() {
@@ -56,7 +57,7 @@ class ColumnScopeSpikeTest {
 
         @Override
         public void configureHttpMessageCodecs(ServerCodecConfigurer configurer) {
-            configurer.defaultCodecs().jackson2JsonEncoder(new ColumnScopeSpikeEncoder(SPIKE_MAPPER));
+            configurer.defaultCodecs().jacksonJsonEncoder(new ColumnScopeSpikeEncoder(SPIKE_MAPPER));
         }
     }
 
@@ -68,10 +69,10 @@ class ColumnScopeSpikeTest {
             JsonNode items = body.path("data").path("items");
             assertEquals(path.endsWith("/mono") ? 1 : 2, items.size(), path + " 的分页条数不该受影响");
             JsonNode customer = items.get(0);
-            assertEquals("张三", customer.path("customerName").asText(), path);
+            assertEquals("张三", customer.path("customerName").asString(), path);
             assertFalse(customer.has("customerPhone"), path + " 的 customerPhone 应当被屏蔽");
             JsonNode item = customer.path("items").path(0);
-            assertEquals("SKU-1", item.path("skuCode").asText(), path);
+            assertEquals("SKU-1", item.path("skuCode").asString(), path);
             assertFalse(item.has("skuSecret"), path + " 的 skuSecret 应当被屏蔽");
             assertTrue(customer.path("address").has("city"), path + " 的 address.city 不该受影响");
             assertTrue(customer.path("address").has("secretNote"), path + " 的 address.secretNote 不该受影响");
@@ -94,7 +95,7 @@ class ColumnScopeSpikeTest {
     @Test
     @DisplayName("② 同一个 mapper 走内部转换时拿不到作用域，字段必须原样保留")
     void leavesInternalConversionUntouched() throws Exception {
-        ObjectMapper mapper = SpikeHttpConfiguration.SPIKE_MAPPER;
+        JsonMapper mapper = SpikeHttpConfiguration.SPIKE_MAPPER;
         ColumnScopeSpikeFixtures.SpikeCustomer customer = ColumnScopeSpikeFixtures.customer();
         assertTrue(mapper.writeValueAsString(customer).contains("13800000000"), "writeValueAsString 不该被屏蔽");
         JsonNode converted = mapper.convertValue(customer, JsonNode.class);

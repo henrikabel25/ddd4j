@@ -1,6 +1,6 @@
 package com.ddd4j.application.service.permissionColumn;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.ddd4j.domain.permissionColumn.ColumnRuleAction;
 import com.ddd4j.domain.permissionColumn.PermissionColumnRuleBasicInfo;
 import com.ddd4j.infrastructure.persistence.entity.PermissionColumnRuleEntity;
@@ -17,7 +17,7 @@ class RuleSubjectFingerprintTest {
 
     private static final String VIEW = "com.ddd4j.application.service.user.dto.SysUserView";
 
-    private final RuleSubjectFingerprint fingerprint = new RuleSubjectFingerprint(new ObjectMapper());
+    private final RuleSubjectFingerprint fingerprint = new RuleSubjectFingerprint(JsonMapper.builder().build());
 
     @Test
     void storedRowShouldFoldIntoTheSameKeyAsTheValueObject() {

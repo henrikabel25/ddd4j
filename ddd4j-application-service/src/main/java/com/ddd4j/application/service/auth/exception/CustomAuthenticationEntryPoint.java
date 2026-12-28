@@ -2,8 +2,8 @@ package com.ddd4j.application.service.auth.exception;
 
 import com.ddd4j.domain.util.ApiResponse;
 import com.ddd4j.domain.util.ErrorCode;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.MessageSource;
 import org.springframework.core.io.buffer.DataBuffer;
@@ -25,7 +25,7 @@ public class CustomAuthenticationEntryPoint implements ServerAuthenticationEntry
 
     private final MessageSource messageSource;
 
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
     @Override
     public Mono<Void> commence(ServerWebExchange exchange, AuthenticationException ex) {
@@ -42,7 +42,7 @@ public class CustomAuthenticationEntryPoint implements ServerAuthenticationEntry
         try {
             bytes = objectMapper.writeValueAsBytes(
                     ApiResponse.error(ErrorCode.AUTH_UNAUTHORIZED.getCode(), message));
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             bytes = ("{\"code\":" + ErrorCode.AUTH_UNAUTHORIZED.getCode() + ",\"message\":\"\"}")
                     .getBytes(StandardCharsets.UTF_8);
         }

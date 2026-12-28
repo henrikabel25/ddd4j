@@ -1,7 +1,7 @@
 package com.ddd4j.application.service.permissionRow;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 import com.ddd4j.application.service.menu.SysMenuQueryService;
 import com.ddd4j.application.service.permissionColumn.ScannedClass;
 import com.ddd4j.application.service.permissionColumn.dto.DataClassSummaryView;
@@ -67,7 +67,7 @@ public class PermissionRowQueryService {
 
     private final RowScopeResolver rowScopeResolver;
 
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
     public Mono<GrantConsoleView> grantConsole(Long roleId) {
         if (roleId == null) {

@@ -2,8 +2,8 @@ package com.ddd4j.application.service.menu;
 
 import com.ddd4j.application.service.permissionColumn.ColumnScopedPageResponse;
 import com.ddd4j.application.service.permissionRow.RowScopeResolver;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 import com.ddd4j.application.service.menu.dto.SysMenuQuery;
 import com.ddd4j.application.service.menu.dto.SysMenuView;
 import com.ddd4j.application.service.menu.dto.SysMenuViewMapStruct;
@@ -47,7 +47,7 @@ public class SysMenuQueryService {
 
     private final ReactiveRedisCacheHelper reactiveRedisCacheHelper;
 
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
     private final SysRoleQueryService sysRoleQueryService;
 

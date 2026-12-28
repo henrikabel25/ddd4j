@@ -1,8 +1,7 @@
 package com.ddd4j.application.service.permissionColumn;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 import com.ddd4j.domain.permissionColumn.ColumnRuleAction;
 import com.ddd4j.domain.permissionColumn.PermissionColumnRuleBasicInfo;
 import com.ddd4j.infrastructure.persistence.entity.PermissionColumnRuleEntity;
@@ -23,7 +22,7 @@ public class RuleSubjectFingerprint {
     private static final TypeReference<List<Long>> LONG_LIST = new TypeReference<>() {
     };
 
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
     @Autowired(required = false)
     private MessageSource messageSource;
@@ -64,7 +63,7 @@ public class RuleSubjectFingerprint {
         try {
             List<Long> ids = objectMapper.readValue(json, LONG_LIST);
             return ids == null ? List.of() : ids;
-        } catch (JsonProcessingException | RuntimeException ex) {
+        } catch (RuntimeException ex) {
             log.warn(message("log.permissionColumn.rule.subjectJsonInvalidFingerprint", json), ex);
             return List.of();
         }
