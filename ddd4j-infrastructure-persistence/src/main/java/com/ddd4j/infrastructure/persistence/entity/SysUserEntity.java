@@ -1,6 +1,6 @@
 package com.ddd4j.infrastructure.persistence.entity;
 
-import com.ddd4j.domain.util.IdGenerate;
+import com.feiniaojin.ddd.segmentid.annotation.GeneratedId;
 import lombok.Data;
 import org.springframework.data.annotation.*;
 import org.springframework.data.relational.core.mapping.Table;
@@ -15,7 +15,7 @@ import java.time.LocalDateTime;
 public class SysUserEntity {
 
     @Id
-    @IdGenerate
+    @GeneratedId(bizTag = "sys_user")
     private Long id;
 
     private String username;

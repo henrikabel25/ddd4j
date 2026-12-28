@@ -2,8 +2,9 @@ package com.ddd4j.domain.util;
 
 import com.ddd4j.domain.auth.AuthUser;
 import com.ddd4j.domain.auth.ReactiveSecurityUtils;
+import com.feiniaojin.ddd.segmentid.annotation.GeneratedId;
+import com.feiniaojin.ddd.segmentid.support.IdFiller;
 import org.springframework.data.annotation.CreatedBy;
-import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.LastModifiedBy;
 import org.springframework.data.r2dbc.mapping.event.BeforeConvertCallback;
 import org.springframework.data.relational.core.sql.SqlIdentifier;
@@ -12,68 +13,48 @@ import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
 import java.lang.reflect.Field;
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 @Component
 public class IdGenerator implements BeforeConvertCallback<Object> {
 
-    @Override
-    public @NonNull Mono<Object> onBeforeConvert(@NonNull Object entity, @NonNull SqlIdentifier table) {
-        List<Field> idFields = Arrays.stream(entity.getClass().getDeclaredFields())
-                .filter(f -> f.isAnnotationPresent(Id.class) && f.isAnnotationPresent(IdGenerate.class))
-                .toList();
+    private static final ConcurrentMap<Class<?>, EntityMetadata> METADATA_CACHE = new ConcurrentHashMap<>();
 
-        List<Field> createdByFields = Arrays.stream(entity.getClass().getDeclaredFields())
-                .filter(f -> f.isAnnotationPresent(CreatedBy.class))
-                .toList();
+    private final IdFiller idFiller;
 
-        List<Field> lastModifiedByFields = Arrays.stream(entity.getClass().getDeclaredFields())
-                .filter(f -> f.isAnnotationPresent(LastModifiedBy.class))
-                .toList();
-
-        if (idFields.size() > 1) {
-            return Mono.error(new IllegalStateException("Entity " + entity.getClass().getName() +
-                    " has more than one field annotated with both @Id and @SnowflakeId."));
-        }
-
-        if (idFields.isEmpty()) {
-            return Mono.just(entity);
-        }
-
-        Field field = idFields.getFirst();
-        field.setAccessible(true);
-
-        try {
-            Object currentValue = field.get(entity);
-            if (currentValue == null) {
-                long id = IdTemp.generateId();
-                field.set(entity, id);
-                return setAuditFields(entity, createdByFields, lastModifiedByFields, true);
-            } else {
-                return setAuditFields(entity, List.of(), lastModifiedByFields, false);
-            }
-        } catch (IllegalAccessException e) {
-            return Mono.error(new RuntimeException("Failed to generate ID for field: " + field.getName(), e));
-        }
+    public IdGenerator(IdFiller idFiller) {
+        this.idFiller = Objects.requireNonNull(idFiller, "idFiller must not be null");
     }
 
-    private Mono<Object> setAuditFields(Object entity, List<Field> createdByFields,
-                                         List<Field> lastModifiedByFields, boolean isNew) {
+    @Override
+    public @NonNull Mono<Object> onBeforeConvert(@NonNull Object entity, @NonNull SqlIdentifier table) {
+        EntityMetadata metadata = METADATA_CACHE.computeIfAbsent(entity.getClass(), IdGenerator::scanMetadata);
+        if (!metadata.hasGeneratedId()) {
+            return Mono.just(entity);
+        }
+        boolean isNew = metadata.needsGeneratedId(entity);
+        return idFiller.fillReactive(entity)
+                .flatMap(filled -> setAuditFields(filled, metadata, isNew));
+    }
+
+    private Mono<Object> setAuditFields(Object entity, EntityMetadata metadata, boolean isNew) {
+        if (metadata.createdByField() == null && metadata.lastModifiedByField() == null) {
+            return Mono.just(entity);
+        }
         return ReactiveSecurityUtils.getCurrentUser()
                 .map(AuthUser::getUsername)
                 .defaultIfEmpty("system")
                 .flatMap(username -> {
                     try {
-                        if (isNew && !createdByFields.isEmpty()) {
-                            Field createdByField = createdByFields.getFirst();
-                            createdByField.setAccessible(true);
-                            createdByField.set(entity, username);
+                        if (isNew && metadata.createdByField() != null) {
+                            metadata.createdByField().set(entity, username);
                         }
-                        if (!lastModifiedByFields.isEmpty()) {
-                            Field lastModifiedByField = lastModifiedByFields.getFirst();
-                            lastModifiedByField.setAccessible(true);
-                            lastModifiedByField.set(entity, username);
+                        if (metadata.lastModifiedByField() != null) {
+                            metadata.lastModifiedByField().set(entity, username);
                         }
                         return Mono.just(entity);
                     } catch (IllegalAccessException e) {
@@ -81,5 +62,52 @@ public class IdGenerator implements BeforeConvertCallback<Object> {
                     }
                 })
                 .onErrorResume(e -> Mono.just(entity));
+    }
+
+    private static EntityMetadata scanMetadata(Class<?> entityType) {
+        List<Field> idFields = new ArrayList<>();
+        Field createdByField = null;
+        Field lastModifiedByField = null;
+        for (Class<?> current = entityType; current != null && current != Object.class; current = current.getSuperclass()) {
+            for (Field field : current.getDeclaredFields()) {
+                if (field.isAnnotationPresent(GeneratedId.class)) {
+                    field.setAccessible(true);
+                    idFields.add(field);
+                }
+                if (createdByField == null && field.isAnnotationPresent(CreatedBy.class)) {
+                    field.setAccessible(true);
+                    createdByField = field;
+                }
+                if (lastModifiedByField == null && field.isAnnotationPresent(LastModifiedBy.class)) {
+                    field.setAccessible(true);
+                    lastModifiedByField = field;
+                }
+            }
+        }
+        return new EntityMetadata(List.copyOf(idFields), createdByField, lastModifiedByField);
+    }
+
+    private record EntityMetadata(List<Field> idFields, Field createdByField, Field lastModifiedByField) {
+
+        boolean hasGeneratedId() {
+            return !idFields.isEmpty();
+        }
+
+        boolean needsGeneratedId(Object entity) {
+            for (Field field : idFields) {
+                try {
+                    if (field.getType() == long.class) {
+                        if (field.getLong(entity) == 0L) {
+                            return true;
+                        }
+                    } else if (field.get(entity) == null) {
+                        return true;
+                    }
+                } catch (IllegalAccessException e) {
+                    throw new IllegalStateException("Failed to read generated ID field: " + field.getName(), e);
+                }
+            }
+            return false;
+        }
     }
 }

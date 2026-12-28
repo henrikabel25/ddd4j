@@ -1,6 +1,6 @@
 package com.ddd4j.infrastructure.persistence.entity;
 
-import com.ddd4j.domain.util.IdGenerate;
+import com.feiniaojin.ddd.segmentid.annotation.GeneratedId;
 import lombok.Data;
 import org.springframework.data.annotation.*;
 import org.springframework.data.relational.core.mapping.Column;
@@ -28,7 +28,7 @@ public class PermissionRowEntity {
     private String deptTreeIds;
 
     @Id
-    @IdGenerate
+    @GeneratedId(bizTag = "permission_row")
     @Column("id")
     private Long id;
 
