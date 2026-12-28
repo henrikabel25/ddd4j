@@ -1,8 +1,8 @@
 package com.ddd4j.application.service.permissionColumn;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 import com.ddd4j.application.service.permissionColumn.dto.DataClassSummaryView;
 import com.ddd4j.application.service.permissionColumn.dto.PermissionColumnRulePageQuery;
 import com.ddd4j.application.service.permissionColumn.dto.PermissionColumnRuleView;
@@ -51,7 +51,7 @@ public class PermissionColumnRuleQueryService {
 
     private final PermissionColumnRuleViewMapStruct mapStruct;
 
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
     private final PermissionColumnRuleRepository permissionColumnRuleRepository;
 
@@ -274,7 +274,7 @@ public class PermissionColumnRuleQueryService {
         }
         try {
             return objectMapper.readValue(json, LONG_LIST);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             log.warn(message("log.permissionColumn.rule.subjectJsonInvalid", json), ex);
             return List.of();
         }
@@ -286,7 +286,7 @@ public class PermissionColumnRuleQueryService {
         }
         try {
             return objectMapper.readValue(json, STRING_LIST);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             log.warn(message("log.permissionColumn.rule.excludedJsonInvalid", json), ex);
             return List.of();
         }

@@ -1,9 +1,9 @@
 package com.ddd4j.domain.util;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 import lombok.RequiredArgsConstructor;
-import org.springframework.boot.web.reactive.error.ErrorWebExceptionHandler;
+import org.springframework.boot.webflux.error.ErrorWebExceptionHandler;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpStatus;
@@ -22,7 +22,7 @@ import java.nio.charset.StandardCharsets;
 @RequiredArgsConstructor
 public class WebfluxGlobalErrorHandler implements ErrorWebExceptionHandler {
 
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
     @Override
     public Mono<Void> handle(ServerWebExchange exchange, Throwable ex) {
@@ -51,7 +51,7 @@ public class WebfluxGlobalErrorHandler implements ErrorWebExceptionHandler {
         byte[] bytes;
         try {
             bytes = objectMapper.writeValueAsBytes(apiResponse);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             String fallbackJson = "{\"code\":500,\"message\":\"Failed to serialize error response\"}";
             bytes = fallbackJson.getBytes(StandardCharsets.UTF_8);
         }

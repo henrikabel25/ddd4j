@@ -1,8 +1,8 @@
 package com.ddd4j.infrastructure.persistence;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 import com.ddd4j.domain.permissionRow.PermissionRowBasicInfo;
 import com.ddd4j.domain.permissionRow.PermissionRowDomain;
 import com.ddd4j.domain.permissionRow.PermissionRowDomainRepository;
@@ -26,7 +26,7 @@ public class PermissionRowDomainRepositoryImpl implements PermissionRowDomainRep
 
     private final PermissionRowRepository repository;
 
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
     @Override
     public Mono<PermissionRowDomain> load(PermissionRowId permissionRowId) {
@@ -79,7 +79,7 @@ public class PermissionRowDomainRepositoryImpl implements PermissionRowDomainRep
         }
         try {
             return objectMapper.readValue(json, LONG_LIST);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new RuntimeException("Failed to read permission row scope config", ex);
         }
     }
@@ -90,7 +90,7 @@ public class PermissionRowDomainRepositoryImpl implements PermissionRowDomainRep
         }
         try {
             return objectMapper.writeValueAsString(ids);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new RuntimeException("Failed to write permission row scope config", ex);
         }
     }

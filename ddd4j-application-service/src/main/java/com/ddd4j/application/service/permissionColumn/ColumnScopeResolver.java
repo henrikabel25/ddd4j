@@ -1,8 +1,8 @@
 package com.ddd4j.application.service.permissionColumn;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 import com.ddd4j.domain.auth.ReactiveSecurityUtils;
 import com.ddd4j.domain.permissionColumn.ColumnRuleAction;
 import com.ddd4j.domain.user.exception.UserNotFoundException;
@@ -68,7 +68,7 @@ public class ColumnScopeResolver {
 
     private final ReactiveRedisCacheHelper reactiveRedisCacheHelper;
 
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
     @Autowired(required = false)
     private MessageSource messageSource;
@@ -194,7 +194,7 @@ public class ColumnScopeResolver {
         }
         try {
             return objectMapper.readValue(json, LONG_LIST);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new RuntimeException("Failed to read permission column rule subjects", ex);
         }
     }
@@ -205,7 +205,7 @@ public class ColumnScopeResolver {
         }
         try {
             return objectMapper.readValue(json, FIELD_RULE_LIST);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new RuntimeException("Failed to read permission column field rules", ex);
         }
     }
@@ -300,7 +300,7 @@ public class ColumnScopeResolver {
         }
         try {
             return objectMapper.readValue(json, STRING_LIST);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new RuntimeException("Failed to read permission column excluded fields", ex);
         }
     }

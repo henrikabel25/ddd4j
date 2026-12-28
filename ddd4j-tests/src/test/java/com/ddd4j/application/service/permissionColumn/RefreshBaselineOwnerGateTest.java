@@ -10,7 +10,7 @@ import com.ddd4j.domain.permissionColumn.WipePermissionColumnRuleDomainService;
 import com.ddd4j.domain.user.UserId;
 import com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper;
 import com.ddd4j.infrastructure.persistence.r2dbc.PermissionColumnRuleRepository;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
@@ -62,7 +62,7 @@ class RefreshBaselineOwnerGateTest {
                 ownerRoleChecker,
                 scanner,
                 mock(ColumnConsoleScopeGuard.class),
-                new ObjectMapper(),
+                JsonMapper.builder().build(),
                 messageSource);
     }
 

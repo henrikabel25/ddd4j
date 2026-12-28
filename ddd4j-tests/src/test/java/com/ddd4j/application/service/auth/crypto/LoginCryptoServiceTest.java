@@ -8,7 +8,7 @@ import com.ddd4j.domain.auth.exception.LoginCryptoPrivateKeyInvalidException;
 import com.ddd4j.domain.auth.exception.LoginKeyNotFoundException;
 import com.ddd4j.domain.auth.exception.LoginRequestInvalidException;
 import com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -78,7 +78,7 @@ class LoginCryptoServiceTest {
         nonceStore = mock(LoginNonceStore.class);
         when(nonceStore.consume(anyString(), anyString())).thenReturn(Mono.just(true));
 
-        service = new LoginCryptoService(properties, keyLoader, nonceStore, new ObjectMapper());
+        service = new LoginCryptoService(properties, keyLoader, nonceStore, JsonMapper.builder().build());
     }
 
     @Test

@@ -1,7 +1,7 @@
 package com.ddd4j.application.service.permissionRow;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 import com.ddd4j.application.service.permissionColumn.ScannedClass;
 import com.ddd4j.application.service.permissionColumn.ScanBaseline;
 import com.ddd4j.application.service.permissionRow.dto.SaveRoleGrantsCommand;
@@ -68,7 +68,7 @@ class PermissionRowScopeSaveTest {
 
     private static final Long MENU_ID = 1800000000000100L;
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final JsonMapper objectMapper = JsonMapper.builder().build();
 
     private PermissionRowDomainRepository domainRepository;
 
@@ -357,7 +357,7 @@ class PermissionRowScopeSaveTest {
         }
         try {
             return objectMapper.writeValueAsString(ids);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new RuntimeException(ex);
         }
     }

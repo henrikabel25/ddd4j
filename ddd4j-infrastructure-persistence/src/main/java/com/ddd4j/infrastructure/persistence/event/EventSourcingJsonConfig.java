@@ -1,14 +1,14 @@
 package com.ddd4j.infrastructure.persistence.event;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import tools.jackson.databind.json.JsonMapper;
 
 @Configuration
 public class EventSourcingJsonConfig {
 
     @Bean
-    public EventSourcingJson eventSourcingJson(ObjectMapper objectMapper) {
-        return new EventSourcingJson(objectMapper);
+    public EventSourcingJson eventSourcingJson(JsonMapper jsonMapper) {
+        return new EventSourcingJson(jsonMapper);
     }
 }

@@ -1,33 +1,33 @@
 package com.ddd4j.spikes.columnscope;
 
-import com.fasterxml.jackson.databind.ObjectWriter;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.core.ResolvableType;
 import org.springframework.http.MediaType;
-import org.springframework.http.codec.json.Jackson2JsonEncoder;
+import org.springframework.http.codec.json.JacksonJsonEncoder;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.util.MimeType;
+import tools.jackson.databind.ObjectWriter;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-class ColumnScopeSpikeEncoder extends Jackson2JsonEncoder {
+class ColumnScopeSpikeEncoder extends JacksonJsonEncoder {
 
     static final AtomicBoolean SCOPE_FOUND_IN_REQUEST_ATTRIBUTES = new AtomicBoolean();
     static final AtomicBoolean ENCODER_INVOKED = new AtomicBoolean();
     static final AtomicBoolean SCOPE_REACHED_JACKSON = new AtomicBoolean();
 
-    ColumnScopeSpikeEncoder(ObjectMapper objectMapper) {
-        super(objectMapper);
+    ColumnScopeSpikeEncoder(JsonMapper jsonMapper) {
+        super(jsonMapper);
     }
 
     @Override
-    public Map<String, Object> getEncodeHints(ResolvableType elementType, ResolvableType actualType,
+    public Map<String, Object> getEncodeHints(ResolvableType actualType, ResolvableType elementType,
             MediaType mediaType, ServerHttpRequest request, ServerHttpResponse response) {
         Map<String, Object> hints = new LinkedHashMap<>(
-                super.getEncodeHints(elementType, actualType, mediaType, request, response));
+                super.getEncodeHints(actualType, elementType, mediaType, request, response));
         if (request != null
                 && request.getAttributes().get(ColumnScopeSpike.CONTEXT_KEY) instanceof ColumnScopeSpike spike) {
             SCOPE_FOUND_IN_REQUEST_ATTRIBUTES.set(true);

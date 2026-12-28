@@ -1,19 +1,19 @@
 package com.ddd4j.spikes.columnscope;
 
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.databind.BeanDescription;
-import com.fasterxml.jackson.databind.SerializationConfig;
-import com.fasterxml.jackson.databind.SerializerProvider;
-import com.fasterxml.jackson.databind.ser.BeanPropertyWriter;
-import com.fasterxml.jackson.databind.ser.BeanSerializerModifier;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.databind.BeanDescription;
+import tools.jackson.databind.SerializationConfig;
+import tools.jackson.databind.SerializationContext;
+import tools.jackson.databind.ser.BeanPropertyWriter;
+import tools.jackson.databind.ser.ValueSerializerModifier;
 
 import java.util.ArrayList;
 import java.util.List;
 
-class ColumnScopeSpikeModifier extends BeanSerializerModifier {
+class ColumnScopeSpikeModifier extends ValueSerializerModifier {
 
     @Override
-    public List<BeanPropertyWriter> changeProperties(SerializationConfig config, BeanDescription beanDesc,
+    public List<BeanPropertyWriter> changeProperties(SerializationConfig config, BeanDescription.Supplier beanDesc,
             List<BeanPropertyWriter> beanProperties) {
         List<BeanPropertyWriter> scoped = new ArrayList<>(beanProperties.size());
         for (BeanPropertyWriter writer : beanProperties) {
@@ -32,14 +32,14 @@ class ColumnScopeSpikeModifier extends BeanSerializerModifier {
         }
 
         @Override
-        public void serializeAsField(Object bean, JsonGenerator gen, SerializerProvider prov) throws Exception {
+        public void serializeAsProperty(Object bean, JsonGenerator gen, SerializationContext prov) throws Exception {
             if (hidden(bean, prov)) {
                 return;
             }
-            super.serializeAsField(bean, gen, prov);
+            super.serializeAsProperty(bean, gen, prov);
         }
 
-        private boolean hidden(Object bean, SerializerProvider prov) {
+        private boolean hidden(Object bean, SerializationContext prov) {
             return prov.getAttribute(ColumnScopeSpike.ATTRIBUTE_KEY) instanceof ColumnScopeSpike spike
                     && spike.isHidden(bean.getClass(), fieldName);
         }

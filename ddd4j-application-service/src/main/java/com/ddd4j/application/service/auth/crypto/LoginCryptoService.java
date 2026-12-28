@@ -5,8 +5,8 @@ import com.ddd4j.application.service.auth.dto.LoginKeyView;
 import com.ddd4j.application.service.auth.dto.LoginUserQuery;
 import com.ddd4j.domain.auth.exception.LoginKeyNotFoundException;
 import com.ddd4j.domain.auth.exception.LoginRequestInvalidException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
@@ -37,7 +37,7 @@ public class LoginCryptoService {
 
     private final LoginNonceStore nonceStore;
 
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
     public LoginKeyView getLoginKeyView() {
         LoginKeyView view = new LoginKeyView();
@@ -121,7 +121,7 @@ public class LoginCryptoService {
 
     private String text(JsonNode node, String field) {
         JsonNode value = node.get(field);
-        return value != null && value.isTextual() ? value.asText() : null;
+        return value != null && value.isString() ? value.asString() : null;
     }
 
     private record InnerLogin(String username, String password, long ts, String nonce) {

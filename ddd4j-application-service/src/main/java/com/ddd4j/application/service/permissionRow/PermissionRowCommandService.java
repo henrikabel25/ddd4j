@@ -1,7 +1,7 @@
 package com.ddd4j.application.service.permissionRow;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 import com.ddd4j.application.service.permissionColumn.ScannedClass;
 import com.ddd4j.application.service.permissionColumn.ScanBaseline;
 import com.ddd4j.application.service.permissionRow.dto.PermissionRowCommand;
@@ -81,7 +81,7 @@ public class PermissionRowCommandService {
 
     private final ScanBaseline scanBaseline;
 
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
     public Mono<Long> create(PermissionRowCommand command) {
         PermissionRowBasicInfo permissionRowBasicInfo = new PermissionRowBasicInfo(command.getRoleId(), command.getMenuId(), command.getDeptIds(), command.getDeptTreeIds(), command.getPostIds(), command.getUserIds());
@@ -268,7 +268,7 @@ public class PermissionRowCommandService {
         }
         try {
             return objectMapper.writeValueAsString(ids);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new RuntimeException("Failed to write permission scope config", ex);
         }
     }

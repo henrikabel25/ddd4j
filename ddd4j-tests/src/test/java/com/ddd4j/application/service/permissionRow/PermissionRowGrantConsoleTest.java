@@ -1,6 +1,6 @@
 package com.ddd4j.application.service.permissionRow;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.ddd4j.application.service.menu.SysMenuQueryService;
 import com.ddd4j.application.service.permissionColumn.ScannedClass;
 import com.ddd4j.application.service.permissionColumn.ScanBaseline;
@@ -66,7 +66,7 @@ class PermissionRowGrantConsoleTest {
         service = new PermissionRowQueryService(mock(R2dbcEntityTemplate.class),
                 mock(PermissionRowViewMapStruct.class), sysMenuQueryService,
                 permissionRowRepository, permissionScopeRepository, scanBaseline,
-                mock(SysRoleRepository.class), mock(RowScopeResolver.class), new ObjectMapper());
+                mock(SysRoleRepository.class), mock(RowScopeResolver.class), JsonMapper.builder().build());
     }
 
     private ScannedClass scanned(String className, ScannedClass.Source source) {

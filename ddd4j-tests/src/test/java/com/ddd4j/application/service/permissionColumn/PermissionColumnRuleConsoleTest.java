@@ -1,6 +1,6 @@
 package com.ddd4j.application.service.permissionColumn;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.ddd4j.application.service.role.OwnerRoleChecker;
 import com.ddd4j.application.service.permissionColumn.dto.RuleConsoleView;
 import com.ddd4j.domain.permissionColumn.exception.PermissionColumnTargetClassInvalidException;
@@ -51,7 +51,7 @@ class PermissionColumnRuleConsoleTest {
                 .thenReturn(Mono.just(Set.of("id", "username", "phone", "nickname", "legacyColumn")));
         queryService = new PermissionColumnRuleQueryService(mock(R2dbcEntityTemplate.class),
                 mock(com.ddd4j.application.service.permissionColumn.dto.PermissionColumnRuleViewMapStruct.class),
-                new ObjectMapper(), repository, scanBaseline, new RuleSubjectFingerprint(new ObjectMapper()),
+                JsonMapper.builder().build(), repository, scanBaseline, new RuleSubjectFingerprint(JsonMapper.builder().build()),
                 ownerRoleChecker, consoleScopeGuard);
 
         when(scanBaseline.scanned(VIEW)).thenReturn(Optional.of(new ScannedClass(VIEW, ScannedClass.Source.VIEW,

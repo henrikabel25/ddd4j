@@ -7,7 +7,7 @@ import com.ddd4j.infrastructure.persistence.entity.PermissionScopeEntity;
 import com.ddd4j.infrastructure.persistence.entity.SysRoleEntity;
 import com.ddd4j.infrastructure.persistence.r2dbc.PermissionScopeRepository;
 import com.ddd4j.infrastructure.persistence.r2dbc.SysRoleRepository;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -27,7 +27,7 @@ class RowScopeResolverTargetClassTest {
     private SysRoleRepository sysRoleRepository;
     private PermissionScopeRepository permissionScopeRepository;
     private ReactiveRedisCacheHelper reactiveRedisCacheHelper;
-    private ObjectMapper objectMapper;
+    private JsonMapper objectMapper;
     private RowScopeResolver resolver;
 
     @BeforeEach
@@ -35,7 +35,7 @@ class RowScopeResolverTargetClassTest {
         sysRoleRepository = Mockito.mock(SysRoleRepository.class);
         permissionScopeRepository = Mockito.mock(PermissionScopeRepository.class);
         reactiveRedisCacheHelper = Mockito.mock(ReactiveRedisCacheHelper.class);
-        objectMapper = new ObjectMapper();
+        objectMapper = JsonMapper.builder().build();
         
         // Mock cache to bypass caching and go straight to DB
         Mockito.when(reactiveRedisCacheHelper.getOrLoad(Mockito.anyString(), Mockito.any(), Mockito.any(Duration.class), Mockito.any(Supplier.class)))

@@ -1,7 +1,7 @@
 package com.ddd4j.application.service.gen;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 import com.ddd4j.application.service.gen.dto.*;
 import com.ddd4j.application.service.permissionColumn.ColumnCriteriaGuard;
 import com.ddd4j.domain.auth.ReactiveSecurityUtils;
@@ -35,7 +35,7 @@ public class GenTableInfoQueryService {
 
     private final ReactiveRedisCacheHelper cacheHelper;
 
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
     private final ColumnCriteriaGuard columnCriteriaGuard;
 

@@ -20,3 +20,5 @@ ddd4j:
     private-key: ${DDD4J_LOGIN_CRYPTO_PRIVATE_KEY:}
     ts-window-seconds: 120
     nonce-ttl-seconds: 120
+  id:
+    default-step: 1000

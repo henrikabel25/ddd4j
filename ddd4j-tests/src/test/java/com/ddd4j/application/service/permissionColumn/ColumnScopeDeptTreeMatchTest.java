@@ -1,6 +1,6 @@
 package com.ddd4j.application.service.permissionColumn;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.ddd4j.infrastructure.persistence.entity.PermissionColumnRuleEntity;
 import org.junit.jupiter.api.Test;
 
@@ -20,7 +20,7 @@ class ColumnScopeDeptTreeMatchTest {
     private static final Long POST_ID = 950L;
 
     private final ColumnScopeResolver resolver = new ColumnScopeResolver(null, null, null, null,
-            new ObjectMapper());
+            JsonMapper.builder().build());
 
     @Test
     void parseRuleShouldCarryTheFifthSubjectColumn() {

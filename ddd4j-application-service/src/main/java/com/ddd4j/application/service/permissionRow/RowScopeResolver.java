@@ -1,8 +1,8 @@
 package com.ddd4j.application.service.permissionRow;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 import com.ddd4j.application.service.permissionMenu.MenuScopeValidator;
 import com.ddd4j.domain.auth.AuthUser;
 import com.ddd4j.domain.auth.ReactiveSecurityUtils;
@@ -61,7 +61,7 @@ public class RowScopeResolver {
 
     private final ReactiveRedisCacheHelper reactiveRedisCacheHelper;
 
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
     private final MenuScopeValidator menuScopeValidator;
 
@@ -215,7 +215,7 @@ public class RowScopeResolver {
         }
         try {
             return objectMapper.readValue(json, LONG_LIST);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new RuntimeException("Failed to read permission row scope config", ex);
         }
     }

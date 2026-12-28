@@ -1,6 +1,6 @@
 package com.ddd4j.application.service.gen;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class GenDownloadDomainServiceImplTest {
 
     private com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper cacheHelper;
-    private com.fasterxml.jackson.databind.ObjectMapper objectMapper;
+    private JsonMapper objectMapper;
 
     private GenDownloadDomainServiceImpl service;
 
@@ -36,7 +36,7 @@ class GenDownloadDomainServiceImplTest {
     @BeforeEach
     void setUp() {
         cacheHelper = Mockito.mock(com.ddd4j.infrastructure.cache.util.ReactiveRedisCacheHelper.class, defaultAnswer());
-        objectMapper = Mockito.mock(com.fasterxml.jackson.databind.ObjectMapper.class, defaultAnswer());
+        objectMapper = Mockito.mock(JsonMapper.class, defaultAnswer());
         service = new GenDownloadDomainServiceImpl(cacheHelper, objectMapper);
     }
 

@@ -1,6 +1,6 @@
 package com.ddd4j.infrastructure.cache.util;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.ReactiveRedisTemplate;
 import org.springframework.stereotype.Component;
@@ -21,7 +21,7 @@ public class ReactiveRedisCacheHelper {
 
     private final ReactiveRedisTemplate<String, String> redisTemplate;
 
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
     // Unified cache access with cache miss fallback, null-value protection, TTL, and error fallback
     public <R> Mono<R> getOrLoad(String key, Class<?> clazz, Duration ttl, Supplier<Mono<R>> dbLoader) {
