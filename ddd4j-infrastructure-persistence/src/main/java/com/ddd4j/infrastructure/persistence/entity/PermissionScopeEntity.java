@@ -1,6 +1,6 @@
 package com.ddd4j.infrastructure.persistence.entity;
 
-import com.feiniaojin.ddd.segmentid.annotation.GeneratedId;
+import com.ddd4j.framework.id.annotation.GeneratedId;
 import lombok.Data;
 import org.springframework.data.annotation.CreatedBy;
 import org.springframework.data.annotation.CreatedDate;

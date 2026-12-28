@@ -2,8 +2,8 @@ package com.ddd4j.domain.util;
 
 import com.ddd4j.domain.auth.AuthUser;
 import com.ddd4j.domain.auth.ReactiveSecurityUtils;
-import com.feiniaojin.ddd.segmentid.annotation.GeneratedId;
-import com.feiniaojin.ddd.segmentid.support.IdFiller;
+import com.ddd4j.framework.id.annotation.GeneratedId;
+import com.ddd4j.framework.id.support.IdFiller;
 import org.springframework.data.annotation.CreatedBy;
 import org.springframework.data.annotation.LastModifiedBy;
 import org.springframework.data.r2dbc.mapping.event.BeforeConvertCallback;

@@ -1,8 +1,8 @@
 package com.ddd4j.domain.util;
 
 import com.ddd4j.infrastructure.persistence.entity.SysUserEntity;
-import com.feiniaojin.ddd.segmentid.facade.IdGen;
-import com.feiniaojin.ddd.segmentid.support.IdFiller;
+import com.ddd4j.framework.id.facade.IdGen;
+import com.ddd4j.framework.id.support.IdFiller;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.relational.core.sql.SqlIdentifier;
 import reactor.core.publisher.Mono;
