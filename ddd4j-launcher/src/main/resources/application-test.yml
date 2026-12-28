@@ -18,3 +18,7 @@ spring:
 jwt:
   secret: 'r)],&w1%g$26idpK7@.UmZ-=SXwy_Hkb-hf~3ebr,2QHI8YEIbg3_&tMW8UwzQ1f'
   ttl: 7
+
+ddd4j:
+  id:
+    initialize-schema: true
